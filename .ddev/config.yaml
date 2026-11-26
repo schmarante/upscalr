@@ -290,3 +290,8 @@ project_tld: dev.dasachtegebot.local
 # information on the commands that can be extended and the tasks you can define
 # for them. Example:
 #hooks:
+
+# install packages and models when missing, build dist/ when needed (docs/deployment.md "DDEV")
+hooks:
+    post-start:
+        - exec: bash .ddev/post-start.sh

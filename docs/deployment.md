@@ -19,6 +19,12 @@ Node ≥ 22 (DDEV und CI: 24). Auf dem Host ist Node 16 → Befehle im Container
 
 Projekt `upscalr`, Docroot `dist` → https://upscalr.dev.dasachtegebot.local/ liefert den letzten Build (Apache, `public/.htaccess` wird mitkopiert). Die Datenbank wird nicht gebraucht.
 
+**Einrichtung bei jedem Start** (27.11.2026, Wunsch des Nutzers): Hook `post-start` in `.ddev/config.yaml` → `.ddev/post-start.sh` im Container. Lässt den Start nie scheitern, meldet Probleme mit „upscalr setup: …“.
+- Pakete: `npm ci`, wenn `node_modules/.package-lock.json` fehlt oder älter als `package-lock.json` ist (von npm selbst geschrieben – ein mit anderem Paketmanager angelegtes `node_modules` wird einmal neu installiert).
+- Modelle: `npm run models:fetch`, wenn `public/models/manifest.json` fehlt oder `public/models/.release` (Tag des letzten erfolgreichen Abrufs) nicht zum aktuellen `models-release.mjs key` passt. Kein Release für den Stand (Code 2): vorhandene lokale Modelle bleiben, sonst Hinweis auf `npm run models` – Umwandeln aus den Quellen der Autoren nie automatisch. Offline: Hinweis, Start geht weiter.
+- Build: `npm run build`, wenn `dist/index.html` fehlt oder Pakete/Modelle neu kamen (Ausgabe nach `/tmp/upscalr-build.log` im Container, bei Fehler die letzten Zeilen).
+- Geprüft: erster Start nach dem Einbau → Pakete, Modelle (alle vorhanden, nur Manifest geladen), Build; zweiter Start → nichts zu tun.
+
 ## Build-Ausgabe (`dist/`)
 
 `index.html`, `_astro/` (Seite ~30 KB, Worker ~77 KB, Sprachdateien je ~4 KB, CSS), `ort/<version>/` (Runtime-Loader + wasm ~28 MB), `models/` (6 Modelldateien ~129 MB + `manifest.json`), `licenses/`, Icons, `coi-*.js`, `.htaccess`.

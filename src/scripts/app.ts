@@ -86,13 +86,14 @@ const dims = (w: number, h: number) => `${num(w)}${NBSP}×${NBSP}${num(h)}`;
 const modelId = () => (settings.content === 'drawing' ? CONTENT.drawing
     : settings.quality === 'fast' ? CONTENT.photo.fast[settings.smoothing] : CONTENT.photo.quality);
 /**
- * Sharpening for the current picture: the chosen mode when the photo was measured soft. Shrunk to half before
+ * Sharpening for the current picture: the chosen mode (photos, once measured). A soft photo is shrunk to half before
  * upscaling (its real resolution) – except at 4×: the upscaler only reaches 4× of the shrunk picture, so it is only
- * deblurred there (docs/inference.md "Weiche Fotos").
+ * deblurred there. A photo measured sharp is deblurred anyway when the user chose it, but never shrunk – its
+ * resolution is real (docs/inference.md "Weiche Fotos").
  */
 function sharpenPlan(): { mode: SharpenMode; shrink: 1 | 2 } | null {
-    if (settings.content !== 'photo' || settings.sharpen === 'off' || !source?.sharpness?.soft) return null;
-    return { mode: settings.sharpen, shrink: settings.factor === 4 ? 1 : 2 };
+    if (settings.content !== 'photo' || settings.sharpen === 'off' || !source?.sharpness) return null;
+    return { mode: settings.sharpen, shrink: source.sharpness.soft && settings.factor !== 4 ? 2 : 1 };
 }
 /** the upscaler runs: above 1×, and at 1× for a shrunk soft photo (back to its size) */
 const upscaling = () => settings.factor > 1 || (sharpenPlan()?.shrink ?? 1) > 1;
@@ -241,7 +242,7 @@ function updatePanel() {
     const files = [need.upscale, need.cutout, need.sharpen].filter(f => f !== null);
     const toLoad = files.filter(f => !cached.has(f.url)).reduce((n, f) => n + f.bytes, 0);
     $('[data-model]', panel).textContent = !manifest || !files.length ? '' : toLoad ? t('panel.modelSize', { size: megabytes(toLoad) }) : t('panel.modelCached');
-    const nothingToDo = !upscaling() && !settings.cutout;
+    const nothingToDo = !upscaling() && !settings.cutout && !need.sharpen;
     // the measurement is still running and would decide about sharpening
     const measuring = !!source && !source.sharpness && settings.content === 'photo' && settings.sharpen !== 'off';
     const hint = $('[data-hint]', panel);
@@ -388,7 +389,7 @@ function workerNotice(n: WorkerNotice) {
 async function upscale() {
     if (!source || running) return;
     const need = neededModels();
-    if (need.missing || (!need.upscale && !need.cutout)) return;
+    if (need.missing || (!need.upscale && !need.cutout && !need.sharpen)) return;
     const key = settingsKey();
     const suffix = settings.factor > 1 ? 'upscale' : settings.cutout ? 'cutout' : 'sharpen';   // settings may change while it runs
     const src = source;

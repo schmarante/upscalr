@@ -64,5 +64,23 @@ export const LIMITS = {
     maxPixels: 16384 * 16384,
 };
 
+/**
+ * Tracer (docs/trace.md): ranges and defaults of its settings and what the sliders mean.
+ * - colors: upper limit of colours (the page colour included)
+ * - contrast: percent, 100 = unchanged
+ * - detail 0…100: few paths ↔ many – sets how closely the outline is followed (tolerance in pixels) and from which
+ *   size on a shape is kept (square pixels)
+ * - corners 0…100: round ↔ angular (50 = balanced)
+ */
+export const TRACE = {
+    colors: { min: 2, max: 32, default: 16 },
+    contrast: { min: 50, max: 300, step: 5, default: 100 },
+    detail: { default: 60 },
+    corners: { default: 50 },
+    tolerance: (detail: number) => 2 * 0.1 ** (detail / 100),
+    minArea: (detail: number) => 40 * (0.25 / 40) ** (detail / 100),
+    rounding: (corners: number) => 4 ** ((50 - corners) / 50),
+};
+
 /** name of the Cache API store for the models (bump the suffix to drop all cached models) */
 export const MODEL_CACHE = 'upscalr-models-v1';

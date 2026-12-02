@@ -3,6 +3,7 @@
 // ("-cutout" / "-sharpen" at 1×) in the original format (PNG when the original cannot hold transparency).
 // On opening, the worker measures how sharp the picture really is; a soft photo can be sharpened first (deblurring model
 // and shrinking to its real resolution – the model is only downloaded after the user agreed).
+// Second mode: tracing a drawing into vector shapes (docs/trace.md) – no model, the preview follows the sliders.
 import { applyDom, getLocale, t } from './i18n';
 import { BACKGROUNDS, CompareView, type Insets, type PreviewBackground } from './compare';
 import { loadManifest, publicUrl, Upscaler, UpscaleError, type BackendInfo, type UpscaleResult, type WorkerNotice } from './upscaler';
@@ -12,7 +13,9 @@ import { ALPHA_FORMATS, detectMime, FORMATS, resultName } from './image-io';
 import { showNotice } from './notice';
 import { buildAbout } from './about';
 import { segmented } from './ui-controls';
-import { CONTENT, CUTOUT, EDIT, ENCODE, GRAIN, LIMITS, SHARPEN, TILING } from './config';
+import { CONTENT, CUTOUT, EDIT, ENCODE, GRAIN, LIMITS, SHARPEN, TILING, TRACE } from './config';
+import { Tracer, type TraceResult } from './tracer';
+import { VECTOR_FORMATS, type VectorFormat } from './trace/output';
 import { debugLog, DEBUG } from './log';
 import type { Manifest, ManifestModel, Progress, SharpenMode, Sharpness } from './types';
 
@@ -20,6 +23,8 @@ type Content = 'photo' | 'drawing';
 type Quality = 'fast' | 'quality';
 type Smoothing = keyof typeof CONTENT.photo.fast;
 type Sharpen = 'off' | SharpenMode;
+type Mode = 'upscale' | 'trace';
+type TraceSlider = 'colors' | 'contrast' | 'detail' | 'corners';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 const NBSP = ' ';
@@ -32,8 +37,11 @@ type Factor = 1 | 2 | 4;
  * sharpen: what to do with soft photos; sharpenConsent: the user agreed to download the deblurring model;
  * sharpenAsked: the suggestion on a soft photo was answered (not shown again)
  */
-const settings: { content: Content; quality: Quality; smoothing: Smoothing; grain: number; factor: Factor; cutout: boolean; sharpen: Sharpen; sharpenConsent: boolean; sharpenAsked: boolean } =
-    { content: 'photo', quality: 'fast', smoothing: 'medium', grain: 0, factor: 4, cutout: false, sharpen: 'off', sharpenConsent: false, sharpenAsked: false };
+const TRACE_DEFAULTS = { colors: TRACE.colors.default, contrast: TRACE.contrast.default, detail: TRACE.detail.default, corners: TRACE.corners.default };
+const settings: { content: Content; quality: Quality; smoothing: Smoothing; grain: number; factor: Factor; cutout: boolean; sharpen: Sharpen; sharpenConsent: boolean; sharpenAsked: boolean;
+    mode: Mode; trace: Record<TraceSlider, number> & { format: VectorFormat; background: boolean; gradients: boolean } } =
+    { content: 'photo', quality: 'fast', smoothing: 'medium', grain: 0, factor: 4, cutout: false, sharpen: 'off', sharpenConsent: false, sharpenAsked: false,
+        mode: 'upscale', trace: { ...TRACE_DEFAULTS, format: 'svg', background: true, gradients: true } };
 try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     if (saved.content === 'photo' || saved.content === 'drawing') settings.content = saved.content;
@@ -45,6 +53,16 @@ try {
     if (saved.sharpen === 'off' || saved.sharpen === 'fast' || saved.sharpen === 'thorough') settings.sharpen = saved.sharpen;
     if (typeof saved.sharpenConsent === 'boolean') settings.sharpenConsent = saved.sharpenConsent;
     if (typeof saved.sharpenAsked === 'boolean') settings.sharpenAsked = saved.sharpenAsked;
+    if (saved.mode === 'upscale' || saved.mode === 'trace') settings.mode = saved.mode;
+    const tr = saved.trace ?? {};
+    const within = (v: unknown, min: number, max: number, fallback: number) => (Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v as number))) : fallback);
+    settings.trace.colors = within(tr.colors, TRACE.colors.min, TRACE.colors.max, settings.trace.colors);
+    settings.trace.contrast = within(tr.contrast, TRACE.contrast.min, TRACE.contrast.max, settings.trace.contrast);
+    settings.trace.detail = within(tr.detail, 0, 100, settings.trace.detail);
+    settings.trace.corners = within(tr.corners, 0, 100, settings.trace.corners);
+    if (tr.format in VECTOR_FORMATS) settings.trace.format = tr.format;
+    if (typeof tr.background === 'boolean') settings.trace.background = tr.background;
+    if (typeof tr.gradients === 'boolean') settings.trace.gradients = tr.gradients;
 } catch { /* storage blocked or broken */ }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ } };
 
@@ -53,8 +71,12 @@ interface Source { file: File; name: string; mime: string; url: string; width: n
 /** key: settings it was made with (another key = outdated); grain: the grain in it (0…1) */
 interface Result extends UpscaleResult { url: string; name: string; key: string; grain: number }
 
+/** a traced drawing: preview (SVG) and the file in the chosen format */
+interface Traced extends TraceResult { previewUrl: string; fileUrl: string; name: string }
+
 let source: Source | null = null;
 let result: Result | null = null;
+let traced: Traced | null = null;
 let running: { cancel: () => void } | null = null;
 /** the worker still holds the last result (cleared when a new run starts) – needed for editing and a new grain */
 let workerHasResult = false;
@@ -66,6 +88,10 @@ let manifest: Manifest | null = null;
 let cached = new Set<string>();
 
 const upscaler = new Upscaler();
+const tracer = new Tracer();
+const tracing = () => settings.mode === 'trace';
+/** size of the view in source pixels: the output size when upscaling, the picture itself when tracing */
+const viewFactor = () => (tracing() ? 1 : settings.factor);
 const compare = new CompareView($('#stage'));
 
 // --- formatting ---
@@ -200,12 +226,14 @@ function suggestSharpen() {
 
 function changed() {
     saveSettings();
-    if (source && !result) compare.resize(source.width * settings.factor, source.height * settings.factor);
+    if (source && !result && !traced) compare.resize(source.width * viewFactor(), source.height * viewFactor());
     updatePanel();
     regrain();   // back to the settings of the result, but with another grain
 }
 
 function updatePanel() {
+    const trace = tracing();
+    for (const box of panel.querySelectorAll<HTMLElement>('[data-mode-box]')) box.hidden = (box.dataset.modeBox === 'trace') !== trace;
     $('[data-quality-row]', panel).hidden = settings.content !== 'photo';
     $('[data-smoothing-row]', panel).hidden = settings.content !== 'photo' || settings.quality !== 'fast';
     $('[data-grain-row]', panel).hidden = settings.content !== 'photo';
@@ -254,20 +282,29 @@ function updatePanel() {
     runButton.disabled = !source || !manifest || !upscaler.info || tooLarge || nothingToDo || measuring || need.missing || !!running || regraining || (!!result && !outdated);
     const label = settings.factor > 1 ? 'panel.start' : settings.cutout ? 'panel.startCutout' : 'panel.startSharpen';
     $('[data-run-label]', runButton).textContent = t(result ? label.replace('start', 'again') : label);
-    runButton.hidden = !!running;
+    runButton.hidden = !!running || trace;
     cancelButton.hidden = !running;
 
-    download.hidden = !result;
-    if (result) {
+    download.hidden = trace ? !traced : !result;
+    $('[data-trace-info]', panel).textContent = traced ? t(traced.gradients ? 'trace.infoGradients' : 'trace.info', { colors: num(traced.colors), gradients: num(traced.gradients), shapes: num(traced.shapes), nodes: num(traced.nodes) }) : source ? '' : t('trace.waiting');
+    if (trace) {
+        if (traced) {
+            download.href = traced.fileUrl;
+            download.download = traced.name;
+            $('[data-download-name]', panel).textContent = traced.name;
+            $('[data-result-info]', panel).textContent = `${megabytes(traced.file.size)} · ${t('panel.doneIn', { time: duration(traced.ms) })}`;
+        }
+    } else if (result) {
         download.href = result.url;
         download.download = result.name;
         $('[data-download-name]', panel).textContent = result.name;
         $('[data-result-info]', panel).textContent = `${dims(result.width, result.height)}${NBSP}px · ${megabytes(result.blob.size)} · ${t('panel.doneIn', { time: duration(result.ms) })}${outdated ? ` · ${t('panel.outdated')}` : ''}`;
     }
-    $('[data-download-box]', panel).hidden = !result;
+    $('[data-download-box]', panel).hidden = trace ? !traced : !result;
     // editing: only for a cut-out whose settings still match, and when the click-selection models exist
-    $('[data-edit-start]', panel).hidden = !result?.alpha || !result.key.endsWith('|true') || !manifest?.models['select-encoder'] || !!running || regraining || !workerHasResult;
-    $('[data-bg]').hidden = !(result?.alpha || editor) || (!!running && !editor);   // not while a new result is computed
+    $('[data-edit-start]', panel).hidden = trace || !result?.alpha || !result.key.endsWith('|true') || !manifest?.models['select-encoder'] || !!running || regraining || !workerHasResult;
+    $('[data-bg]').hidden = trace ? !traced || settings.trace.background
+        : !(result?.alpha || editor) || (!!running && !editor);   // not while a new result is computed
 
     const info = upscaler.info;
     $('[data-backend]', panel).textContent = info ? `${t(`panel.backend.${info.backend}`)} · ${t(`panel.precision.${info.precision}`)}` : t('panel.backend.pending');
@@ -347,6 +384,7 @@ async function openFile(picked: File) {
     if (editor) endEdit();
     if (source) URL.revokeObjectURL(source.url);
     clearResult();
+    tracer.reset();
     const opened: Source = { file, name: file.name || `image.${FORMATS[mime]?.ext ?? 'png'}`, mime, url: URL.createObjectURL(file), width, height, sharpness: null };
     source = opened;
     debugLog('open', source.name, mime, width, height);
@@ -365,14 +403,17 @@ async function openFile(picked: File) {
     document.body.classList.add('has-image');
     $('#start').hidden = true;
     $('#view-tools').hidden = false;
-    compare.setBefore(source.url, width * settings.factor, height * settings.factor);
+    compare.setBefore(source.url, width * viewFactor(), height * viewFactor());
     updatePanel();
+    if (tracing()) startTrace();
 }
 
 function clearResult() {
     if (result) URL.revokeObjectURL(result.url);
     result = null;
     editHistory = null;
+    if (traced) { URL.revokeObjectURL(traced.previewUrl); URL.revokeObjectURL(traced.fileUrl); }
+    traced = null;
     compare.clearAfter();
 }
 
@@ -387,7 +428,7 @@ function workerNotice(n: WorkerNotice) {
 }
 
 async function upscale() {
-    if (!source || running) return;
+    if (!source || running || tracing()) return;
     const need = neededModels();
     if (need.missing || (!need.upscale && !need.cutout && !need.sharpen)) return;
     const key = settingsKey();
@@ -482,6 +523,88 @@ async function regrain() {
 }
 
 runButton.addEventListener('click', upscale);
+
+// --- tracing (docs/trace.md): no start button – every change of a setting traces again, the preview follows ---
+
+function startTrace() {
+    if (!source || !tracing()) return;
+    const src = source, tr = settings.trace;
+    tracer.request({
+        prepare: { colors: tr.colors, contrast: tr.contrast / 100, gradients: tr.gradients },
+        shape: { tolerance: TRACE.tolerance(tr.detail), minArea: TRACE.minArea(tr.detail), rounding: TRACE.rounding(tr.corners) },
+        background: tr.background,
+        format: tr.format,
+    }, () => createImageBitmap(src.file));
+}
+
+tracer.onBusy = busy => {
+    if (running) return;
+    progressBox.hidden = !busy;
+    if (!busy) return;
+    $('[data-label]', progressBox).textContent = t('progress.trace');
+    $('[data-detail]', progressBox).textContent = '';
+    $('[data-bar]', progressBox).style.width = '100%';
+};
+tracer.onResult = r => {
+    if (!source || !tracing()) return;
+    const old = traced;
+    const name = `${source.name.replace(/\.[^./\\]+$/, '') || 'image'}-trace.${VECTOR_FORMATS[settings.trace.format].ext}`;
+    traced = { ...r, previewUrl: URL.createObjectURL(r.preview), fileUrl: URL.createObjectURL(r.file), name };
+    compare.setAfter(traced.previewUrl, r.width, r.height, !settings.trace.background);
+    if (old) { URL.revokeObjectURL(old.previewUrl); URL.revokeObjectURL(old.fileUrl); }
+    debugLog('trace', r.colors, r.gradients, r.shapes, r.nodes, `${Math.round(r.ms)} ms`);
+    updatePanel();
+};
+tracer.onError = message => {
+    console.warn('tracing failed:', message);
+    showNotice({ id: 'error', icon: 'warning', title: t('notice.trace.title'), message: `${t('notice.trace.message')}${DEBUG ? `\n${message}` : ''}` });
+};
+
+const TRACE_SLIDERS: TraceSlider[] = ['colors', 'contrast', 'detail', 'corners'];
+const traceInput = (name: TraceSlider) => $<HTMLInputElement>(`[data-trace="${name}"]`, panel);
+function showTraceValues() {
+    for (const name of TRACE_SLIDERS) {
+        const v = settings.trace[name];
+        traceInput(name).value = String(v);
+        $(`[data-trace-value="${name}"]`, panel).textContent = name === 'contrast' ? `${v}${NBSP}%` : String(v);
+    }
+    $<HTMLButtonElement>('[data-trace-reset]', panel).disabled = TRACE_SLIDERS.every(n => n === 'colors' || settings.trace[n] === TRACE_DEFAULTS[n]);
+}
+for (const name of TRACE_SLIDERS) {
+    traceInput(name).addEventListener('input', () => {
+        settings.trace[name] = Number(traceInput(name).value);
+        showTraceValues();
+        saveSettings();
+        startTrace();
+    });
+}
+$('[data-trace-reset]', panel).addEventListener('click', () => {
+    Object.assign(settings.trace, { ...TRACE_DEFAULTS, colors: settings.trace.colors });
+    showTraceValues();
+    saveSettings();
+    startTrace();
+});
+const gradientsInput = $<HTMLInputElement>('[data-trace-gradients]', panel);
+gradientsInput.checked = settings.trace.gradients;
+gradientsInput.addEventListener('change', () => { settings.trace.gradients = gradientsInput.checked; saveSettings(); startTrace(); });
+const setTraceFormat = segmented($('[data-seg="trace-format"]', panel), v => { settings.trace.format = v as VectorFormat; saveSettings(); startTrace(); });
+const setTraceBackground = segmented($('[data-seg="trace-background"]', panel), v => { settings.trace.background = v === 'keep'; saveSettings(); updatePanel(); startTrace(); });
+const setMode = segmented($('[data-seg="mode"]', panel), v => {
+    if (running || regraining || editor) { setMode(settings.mode); return; }   // not in the middle of a run or an edit
+    settings.mode = v as Mode;
+    saveSettings();
+    // each mode has its own result: start clean
+    clearResult();
+    tracer.reset();
+    progressBox.hidden = true;
+    if (source) compare.resize(source.width * viewFactor(), source.height * viewFactor());
+    updatePanel();
+    startTrace();
+});
+setMode(settings.mode);
+setTraceFormat(settings.trace.format);
+setTraceBackground(settings.trace.background ? 'keep' : 'remove');
+showTraceValues();
 cancelButton.addEventListener('click', () => running?.cancel());
 
 // --- file input, drop, paste ---

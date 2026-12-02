@@ -1,7 +1,7 @@
 # Upscalr – Projektbrief
 
 ## Ziel
-KI-Upscaler für Fotos, Strichzeichnungen und Illustrationen, der komplett lokal im Browser läuft. Bilder verlassen nie den Rechner.
+KI-Upscaler für Fotos, Strichzeichnungen und Illustrationen, der komplett lokal im Browser läuft; dazu ein Tracer, der Zeichnungen vektorisiert (SVG/PDF/EPS). Bilder verlassen nie den Rechner.
 Keine Lizenzverletzungen, keine Nennung Dritter ohne Freigabe, basiert komplett auf Open-Source
 
 ## Stack
@@ -34,15 +34,16 @@ Keine Lizenzverletzungen, keine Nennung Dritter ohne Freigabe, basiert komplett 
 ## Zusätzlich umgesetzt
 - [X] Auswahl bearbeiten (05.11.2026, Wunsch des Nutzers): Klick-Auswahl (Objekt +/−) und Pinsel (Behalten, Wegnehmen, Kante), Rückgängig/Wiederholen, Vorschau in Arbeitsgröße, Übernehmen in voller Größe (`docs/ui.md`)
 - [X] Vorschau-Hintergründe für transparente Ergebnisse: Schachbrett, Schwarz, Weiß, Rot, Grün, Blau
-- [X] Gegen „wachsige“ Personen (05.11.2026, Wunsch des Nutzers): Glättung Stark | Mittel | Schwach für das schnelle Foto-Modell (Gewichte gemischt, Standard Mittel) und Regler Körnung, der ohne neue Berechnung wirkt (`docs/models.md`, `docs/inference.md`)
-- [X] Kantenverfeinerung beim Freistellen: geführter Filter + Vordergrundfarbe (`matte.ts`, Testbild des Nutzers: Saum weg, Strähnen zurück)
+- [X] Glättung wählbar (05.11.2026, Wunsch des Nutzers): Glättung Stark | Mittel | Schwach für das schnelle Foto-Modell (Gewichte gemischt, Standard Mittel) und Regler Körnung, der ohne neue Berechnung wirkt (`docs/models.md`, `docs/inference.md`)
+- [X] Kantenverfeinerung beim Freistellen: geführter Filter + Vordergrundfarbe (`matte.ts`)
 - [X] Freistellen: Hintergrund: Behalten | Entfernen, kombinierbar mit 2×/4×, Faktor 1× = nur freistellen (Wunsch des Nutzers, 05.11.2026); JPEG → PNG, Suffix `-cutout` bei 1×
 - [X] Weiche Fotos schärfen (06.11.2026, Wunsch des Nutzers): Erkennung beim Öffnen (Kantenbreite, `sharpness.ts`), Vorschlag – Modell-Download (129 MB) nur nach Zustimmung –, Option Schärfen Aus | Schnell | Gründlich; Unschärfe entfernen + auf die echte Auflösung verkleinern, dann hochskalieren; bei 1× Verbessern in Originalgröße (Suffix `-sharpen`) (`docs/inference.md` „Weiche Fotos“, `docs/ui.md`)
+- [X] Tracer / Vektorisieren (01.12.2026, Wunsch des Nutzers): eigener Modus für Strich- und technische Zeichnungen – Farben 2–32 (Obergrenze, Standard 16), Umrisse subpixelgenau, Geraden/Ecken/Kreise/Kurven erkannt, Export SVG | PDF | EPS, erweiterte Regler Kontrast, Pfade, Ecken live, Verläufe erkennen (linear); ohne Modell, eigene Umsetzung (`docs/trace.md`, `docs/ui.md`)
 
 ## Später
 - Freistellen: Kantenverfeinerung als WebGPU-Shader (heute 7,5 s bei 4096² im Worker); „Dunst“ zwischen Locken → echtes Matting-Modell prüfen (Lizenz/Trainingsdaten)
 - Gesichtsrekonstruktion (GFPGAN) – Lizenzen der Hilfsmodelle prüfen (`docs/licenses.md`)
-- Vektorisieren reiner Strichzeichnungen – nur eigene Umsetzung oder Bibliothek mit freizügiger Lizenz; GPL-Tracer weder verwenden noch nennen (Entscheidung des Nutzers, 05.11.2026)
+- Tracer: Verläufe in dichtem Blattwerk/Fotoähnlichem (Zerlegung nach Kanten statt Palette), radiale Verläufe; Linien als Mittellinien mit Strichbreite (heute gefüllte Umrisse), Abgleich mit CAD-Geometrie (DWG/DXF), sehr kleine Details (`docs/trace.md` „Grenzen“); weiterhin keine GPL-Tracer verwenden oder nennen (Entscheidung des Nutzers, 05.11.2026)
 - Stapelverarbeitung
 - Automatische Modellwahl
 - Eigene Schreiber für AVIF/GIF (heute PNG-Rückfall)
@@ -68,7 +69,7 @@ Keine Lizenzverletzungen, keine Nennung Dritter ohne Freigabe, basiert komplett 
 - **Lizenzen (wichtig):** nichts übernehmen, was Rechte Dritter verletzt; fremden Code nur als Inspiration, eigene Umsetzung. Namen Dritter nur, wo Lizenzen es verlangen oder technisch nötig (Lizenzliste `libraries.ts`, `public/licenses/`, Download-URLs) – nie in der Oberfläche oder als Werbung. Neue Bibliothek/neues Modell: Lizenz der Gewichte prüfen, Nutzer fragen, in `libraries.ts` + `public/licenses/` eintragen. Details: `docs/licenses.md`.
 - Grenzen nie auf den Entwicklungsrechner abstimmen: fehlendes Feature / zu schwache Hardware = Hinweis im Panel-Stil (`notice.ts`) oder Rückfall, kein stiller Fehler.
 - Bibliotheken aktuell halten (wie RINDR); beim Update der Runtime: Kachelzeiten und Referenzvergleich wiederholen (`docs/inference.md`, `docs/models.md`).
-- `public/models/`, `public/ort/`, `.cache/` nicht committen (erzeugt). Testbilder in `tests/` sind Material des Nutzers und kommen **nie** ins Repo – nur `tests/*.test.ts` (`.gitignore` ignoriert alles andere dort; 06.11.2026 war versehentlich ein Handyfoto mit `.jfif`-Endung durchgerutscht).
+- `public/models/`, `public/ort/`, `.cache/` nicht committen (erzeugt). Testbilder in `tests/` sind Material des Nutzers und kommen **nie** ins Repo – nur `tests/*.test.ts` (`.gitignore` ignoriert alles andere dort).
 - **Keine Drittserver (Priorität des Nutzers, 06.11.2026):** Besucher und Deploy ziehen nichts von fremden Servern, nur von unseren GitHub-Repos – der Browser lädt alles von der Seite selbst (CSP `connect-src 'self'`), der Deploy die Modelle aus dem eigenen Release (`docs/deployment.md`). Quellen der Autoren nur beim Umwandeln eines neuen Modell-Stands.
 - **Keine persönlichen Details im Repo (Wunsch des Nutzers, 05.11.2026):** keine lokalen Pfade (Benutzerprofile, Home-Verzeichnisse), keine Angaben zum Rechner (Hardware, Betriebssystem-Einrichtung, Netz), keine Konto-/Benutzernamen – weder in Code, Kommentaren, Doku noch Commits. Erlaubt: die lokale Domain `upscalr.dev.dasachtegebot.local`, Name und E-Mail im „Über“-Fenster (`ABOUT` in config.ts) und der Live-Demo-Knopf mit der GitHub-Pages-Adresse in der README (Wunsch des Nutzers). Rechnerspezifisches bleibt lokal.
 - **Branches (Wunsch des Nutzers):** gearbeitet wird in `develop`; erst wenn alles passt, `develop` nach `master` übernehmen – das löst den Deploy aus. Committen/Pushen nur auf Ansage.
@@ -82,14 +83,16 @@ Keine Lizenzverletzungen, keine Nennung Dritter ohne Freigabe, basiert komplett 
 | `docs/inference.md` | Inferenz und Kacheln – Worker (`upscale-worker.ts`, `upscaler.ts`, `types.ts`), Backend-Wahl (eigenes GPU-Gerät), Runtime-Einbindung, Freistellen, weiche Fotos (`sharpness.ts`, `resample.ts`), Kachelplan und Überblenden (`tiling.ts`, Tests), Speicher-Rückfall, Alpha, Messwerte. |
 | `docs/image-io.md` | Bildformate – Erkennung, Dekodieren, Schreiben im Originalformat (`image-io.ts`, eigener BMP-Schreiber), Dateiname, Größengrenzen. |
 | `docs/ui.md` | Oberfläche – Aufbau (`index.astro`, `app.ts`), Panel, Bild öffnen, Vergleich (`compare.ts`), Hinweise, „Über“, i18n, Icons, Logo, Stil. |
+| `docs/trace.md` | Tracer (Vektorisieren) – Farben mit Kanten zwischen den Pixeln (`trace/quantize.ts`), Umrisse und Unterlappen (`contour.ts`), Geraden/Ecken/Kurven (`fit.ts`), SVG/PDF/EPS-Schreiber (`output.ts`), Worker, Regler, Messwerte, Grenzen, Prüfwege. |
 | `docs/deployment.md` | Build und Betrieb – npm-Skripte, DDEV, `dist/`, Unterverzeichnis, GitHub Pages, Cross-Origin-Isolation, CSP/Header, Caching, Testweg mit echter GPU. |
-| `docs/licenses.md` | Lizenzen – eigene Lizenz, Pflichten (BSD-3, MIT), wo Namen Dritter stehen dürfen, offene Punkte (kommerziell, GFPGAN, Vektorisieren). |
+| `docs/licenses.md` | Lizenzen – eigene Lizenz, Pflichten (BSD-3, MIT), wo Namen Dritter stehen dürfen, offene Punkte (kommerziell, GFPGAN), Vektorisieren (eigene Umsetzung). |
 
-## Stand (2026-11-06)
+## Stand (2026-12-06)
+- Tracer (01.–06.12.2026): neu aufgebaut, in Chrome geprüft (Modus, Live-Regler: Pfade/Ecken ≈ 10 ms, Farben/Kontrast ≈ 0,5 s bei 6 MP; SVG/PDF/EPS, Zoom scharf). Gegen Vektor-Vorlagen gemessen (`docs/trace.md` „Abgleich“): Strichzeichnungen – Linienbreiten auf ≤ 0,1 px, breite Abweichungen 0,005–0,02 % der Tinte bei CAD-Zeichnungen; Farbillustrationen – mit Farbgrenze 16–32 auf dem Niveau des Rasterbilds (Standard deshalb 16). Grenzen: Flächen statt Mittellinien, Verläufe als Stufen, sehr kleine Details und kleine weiche Schrift. Verlaufserkennung (06.12.2026): Farbstufen ohne Kante → lineare Verläufe in SVG/PDF/EPS; wirkt bei sauberen Verläufen, bei dichtem Blattwerk nur punktuell (`docs/trace.md` „1b“). Danach (06.12.2026): dünne Linien/Spalte durchgehend statt gestrichelt, ruhige Ränder zwischen ähnlichen Farben, feinere Farbunterscheidung für Illustrationen – Strichzeichnungen messen unverändert.
 - Schärfen weicher Fotos (06.11.2026): eingebaut und in Chrome (WebGPU fp16 + `?backend=wasm`) geprüft – Erkennung, Vorschlag/Zustimmung, Schnell/Gründlich bei 1×/2×/4×. Konsole sauber: eigenes GPU-Gerät für die Runtime (sonst `powerPreference`-Warnung unter Windows bei jeder Sitzung); Icons in durchscheinender Farbe ohne helle Überlappungen (`svg-join.ts`).
-- Firefox (05.11.2026): Runtime-Shader „Pad“ wird abgelehnt → Freistell-Modell läuft dort automatisch auf der CPU mit Hinweis – vom Nutzer im echten Firefox bestätigt (Ergebnis kommt). Offen: genaue Shader-Meldung per `?debug` einsammeln, um Firefox ganz auf der GPU zu halten (`docs/inference.md`).
+- Firefox (05.11.2026): Runtime-Shader „Pad“ wird abgelehnt → Freistell-Modell läuft dort automatisch auf der CPU mit Hinweis. Offen: genaue Shader-Meldung per `?debug` einsammeln, um Firefox ganz auf der GPU zu halten (`docs/inference.md`).
 - Freistellen (05.11.2026): Maske 1,1–1,3 s auf dem Testrechner (Desktop-GPU, WebGPU + CPU-Threads für DeformConv), CPU-Weg 2,7 s; gegen das Originalmodell gleich (fp32 Logits ±0,0001).
 - MVP komplett, geprüft in Chrome (Desktop-GPU, WebGPU fp16) und mit `?backend=wasm` (CPU): alle drei Modelle, 2×/4×, PNG/JPEG/Alpha, Abbrechen, „zu groß“, Englisch, Handy-Ansicht, Unterverzeichnis-Build. Gekachelt vs. am Stück: 48–59 dB, keine Nähte.
 - Tempo: 2000×1333 → 4× (43 MP) in 3,6 s (schnell) bzw. 20,6 s (Qualität).
-- `npm test` (Kachel-Logik), `npm run check` (0 Fehler).
+- `npm test` (Kachel-Logik, Tracer u. a.), `npm run check` (0 Fehler).
 - GitHub-Repo verbunden, erster Stand auf `master` und `develop`; Pages-Quelle „GitHub Actions“. Erster Deploy scheiterte an der Branch-Regel der Umgebung `github-pages` (`docs/deployment.md`).

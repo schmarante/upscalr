@@ -5,7 +5,7 @@ import { formatHtml } from '../scripts/i18n';
 import logoSource from '../assets/upscalr.svg?raw';
 import { icon } from '../scripts/icons';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, SEG, SEG_OFF } from '../scripts/ui-controls';
-import { GRAIN } from '../scripts/config';
+import { GRAIN, TRACE } from '../scripts/config';
 
 // German default texts rendered at build time (no flash); app.ts calls applyDom() for other languages
 const tr = (k: string): string => k.split('.').reduce<any>((n, p) => n?.[p], de) ?? k;
@@ -41,6 +41,7 @@ const rowValue = 'min-w-0 flex-1 truncate text-white/80';
 const seg = 'flex shrink-0 gap-0.5 rounded-md bg-white/5 p-0.5';
 const segButton = `${SEG} ${SEG_OFF}`;
 const OPTIONS = {
+    mode: [{ value: 'upscale', icon: 'upscale', key: 'panel.modeUpscale' }, { value: 'trace', icon: 'vector', key: 'panel.modeTrace' }],
     content: [{ value: 'photo', icon: 'photo', key: 'panel.photo' }, { value: 'drawing', icon: 'drawing', key: 'panel.drawing' }],
     quality: [{ value: 'fast', icon: 'fast', key: 'panel.fast' }, { value: 'quality', icon: 'best', key: 'panel.best' }],
     smoothing: [
@@ -155,6 +156,15 @@ const OPTIONS = {
 
             <!-- settings: one row each – name and current choice on the left, the options as icons on the right -->
             <div class="flex flex-col gap-2">
+            <!-- what to do with the picture: upscale it, or trace it into vector shapes (docs/trace.md) -->
+            <div class={row}>
+                <span class={rowLabel} data-i18n="panel.mode">{tr('panel.mode')}</span>
+                <span data-current="mode" class={rowValue}></span>
+                <div data-seg="mode" class={seg} role="group" data-i18n-aria="panel.mode" aria-label={tr('panel.mode')}>
+                    {OPTIONS.mode.map(o => <button type="button" data-value={o.value} class={segButton} data-i18n-title={o.key} title={tr(o.key)} data-i18n-aria={o.key} aria-label={tr(o.key)}><Fragment set:html={icon(o.icon, 'size-4')} /></button>)}
+                </div>
+            </div>
+            <div data-mode-box="upscale" class="flex flex-col gap-2">
             <div data-upscale-rows class="flex flex-col gap-2 transition-opacity">
             <div class={row}>
                 <span class={rowLabel} data-i18n="panel.content">{tr('panel.content')}</span>
@@ -206,8 +216,55 @@ const OPTIONS = {
                 </div>
             </div>
             </div>
+            <!-- tracer: colours, file format, page colour; under "advanced" contrast, paths and corners – all live -->
+            <div data-mode-box="trace" hidden class="flex flex-col gap-2">
+                <label class={row} data-i18n-title="trace.colorsHint" title={tr('trace.colorsHint')}>
+                    <span class={rowLabel} data-i18n="trace.colors">{tr('trace.colors')}</span>
+                    <input data-trace="colors" type="range" min={TRACE.colors.min} max={TRACE.colors.max} step="1" class="h-7 min-w-0 flex-1 accent-sky-400" data-i18n-aria="trace.colors" aria-label={tr('trace.colors')} />
+                    <span data-trace-value="colors" class="w-9 shrink-0 text-right text-white/80 tabular-nums"></span>
+                </label>
+                <div class={row}>
+                    <span class={rowLabel} data-i18n="trace.format">{tr('trace.format')}</span>
+                    <span class={rowValue}></span>
+                    <div data-seg="trace-format" class={seg} role="group" data-i18n-aria="trace.format" aria-label={tr('trace.format')}>
+                        {['svg', 'pdf', 'eps'].map(f => <button type="button" data-value={f} class={segButton}>{f.toUpperCase()}</button>)}
+                    </div>
+                </div>
+                <div class={row} data-i18n-title="trace.backgroundHint" title={tr('trace.backgroundHint')}>
+                    <span class={rowLabel} data-i18n="panel.background">{tr('panel.background')}</span>
+                    <span data-current="trace-background" class={rowValue}></span>
+                    <div data-seg="trace-background" class={seg} role="group" data-i18n-aria="panel.background" aria-label={tr('panel.background')}>
+                        {OPTIONS.background.map(o => <button type="button" data-value={o.value} class={segButton} data-i18n-title={o.key} title={tr(o.key)} data-i18n-aria={o.key} aria-label={tr(o.key)}><Fragment set:html={icon(o.icon, 'size-4')} /></button>)}
+                    </div>
+                </div>
+                <details data-trace-advanced class="group/adv">
+                    <summary class="flex cursor-pointer list-none items-center gap-1 py-1 text-white/50 hover:text-white/80 [&::-webkit-details-marker]:hidden">
+                        <span class="inline-block transition-transform group-open/adv:rotate-90">›</span>
+                        <span data-i18n="trace.advanced">{tr('trace.advanced')}</span>
+                    </summary>
+                    <div class="flex flex-col gap-2 pt-1">
+                        {[['contrast', TRACE.contrast.min, TRACE.contrast.max, TRACE.contrast.step], ['detail', 0, 100, 1], ['corners', 0, 100, 1]].map(([name, min, max, step]) => (
+                            <label class={row} data-i18n-title={`trace.${name}Hint`} title={tr(`trace.${name}Hint`)}>
+                                <span class={rowLabel} data-i18n={`trace.${name}`}>{tr(`trace.${name}`)}</span>
+                                <input data-trace={name} type="range" min={min} max={max} step={step} class="h-7 min-w-0 flex-1 accent-sky-400" data-i18n-aria={`trace.${name}`} aria-label={tr(`trace.${name}`)} />
+                                <span data-trace-value={name} class="w-9 shrink-0 text-right text-white/80 tabular-nums"></span>
+                            </label>
+                        ))}
+                        <label class="flex cursor-pointer items-center gap-2" data-i18n-title="trace.gradientsHint" title={tr('trace.gradientsHint')}>
+                            <input data-trace-gradients type="checkbox" checked class="size-3.5 shrink-0 cursor-pointer accent-sky-400" />
+                            <span data-i18n="trace.gradients">{tr('trace.gradients')}</span>
+                        </label>
+                        <button type="button" data-trace-reset class={`${BUTTON_SECONDARY} self-start font-normal`}>
+                            <Fragment set:html={icon('reset', 'size-3.5')} />
+                            <span data-i18n="trace.reset">{tr('trace.reset')}</span>
+                        </button>
+                    </div>
+                </details>
+                <div data-trace-info class="text-white/60 tabular-nums"></div>
+            </div>
+            </div>
 
-            <div class="flex flex-col gap-0.5 text-white/60">
+            <div data-mode-box="upscale" class="flex flex-col gap-0.5 text-white/60">
                 <div data-size class="tabular-nums"></div>
                 <div data-sharpen-info hidden></div>
                 <div data-model></div>

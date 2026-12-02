@@ -71,7 +71,10 @@
         "sharpenSoft": "Soft photo – sharpened first",
         "sharpenSharp": "Photo looks sharp – sharpened anyway (without shrinking)",
         "startSharpen": "Sharpen",
-        "againSharpen": "Sharpen again"
+        "againSharpen": "Sharpen again",
+        "mode": "Mode",
+        "modeUpscale": "Upscale",
+        "modeTrace": "Vectorise"
     },
     "progress": {
         "download": "Loading model … {loaded} / {total}",
@@ -82,7 +85,8 @@
         "encode": "Writing file …",
         "cutout": "Detecting the background …",
         "refine": "Refining the edges …",
-        "sharpenTiles": "Sharpening: tile {done} / {total}"
+        "sharpenTiles": "Sharpening: tile {done} / {total}",
+        "trace": "Vectorising …"
     },
     "view": {
         "before": "Before",
@@ -167,6 +171,10 @@
             "message": "Sharpening loads a model once ({size}) and keeps it in the browser. It comes from this site – your pictures never leave your computer.",
             "load": "Load",
             "cancel": "Cancel"
+        },
+        "trace": {
+            "title": "Vectorising failed",
+            "message": "The picture could not be vectorised – very large pictures often need more memory than there is."
         }
     },
     "languages": {
@@ -236,5 +244,24 @@
         },
         "selectLoading": "Click selection is still loading – one moment.",
         "clickFailed": "The object could not be selected."
+    },
+    "trace": {
+        "colors": "Colours",
+        "colorsHint": "Upper limit of colours (2–32), the paper colour included – if the picture has fewer, fewer are used",
+        "format": "Format",
+        "backgroundHint": "Keep: the paper colour lies as an area below the drawing. Remove: transparent page.",
+        "advanced": "Advanced",
+        "contrast": "Contrast",
+        "contrastHint": "Strengthens faint lines and clears a grey background (e.g. scans)",
+        "detail": "Paths",
+        "detailHint": "Few ↔ many: to the left small shapes are left out and outlines followed more coarsely, to the right every detail stays",
+        "corners": "Corners",
+        "cornersHint": "Round ↔ angular: to the left transitions become curves, to the right sharp corners",
+        "reset": "Reset",
+        "info": "{colors} colours · {shapes} paths · {nodes} nodes",
+        "waiting": "Open a picture – the preview follows the sliders",
+        "gradients": "Detect gradients",
+        "gradientsHint": "Colour bands without a real edge between them are joined into one area with a gradient",
+        "infoGradients": "{colors} colours · {gradients} gradients · {shapes} paths · {nodes} nodes"
     }
 }

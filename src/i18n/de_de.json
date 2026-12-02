@@ -71,7 +71,10 @@
         "sharpenSoft": "Weiches Foto – wird vorab geschärft",
         "sharpenSharp": "Foto wirkt scharf – wird trotzdem geschärft (ohne Verkleinern)",
         "startSharpen": "Schärfen",
-        "againSharpen": "Erneut schärfen"
+        "againSharpen": "Erneut schärfen",
+        "mode": "Modus",
+        "modeUpscale": "Hochskalieren",
+        "modeTrace": "Vektorisieren"
     },
     "progress": {
         "download": "Modell wird geladen … {loaded} / {total}",
@@ -82,7 +85,8 @@
         "encode": "Datei wird geschrieben …",
         "cutout": "Hintergrund wird erkannt …",
         "refine": "Kanten werden verfeinert …",
-        "sharpenTiles": "Schärfen: Kachel {done} / {total}"
+        "sharpenTiles": "Schärfen: Kachel {done} / {total}",
+        "trace": "Wird vektorisiert …"
     },
     "view": {
         "before": "Vorher",
@@ -167,6 +171,10 @@
             "message": "Zum Schärfen wird einmalig ein Modell geladen ({size}) und im Browser gespeichert. Es kommt von dieser Seite – deine Bilder verlassen den Rechner nicht.",
             "load": "Laden",
             "cancel": "Abbrechen"
+        },
+        "trace": {
+            "title": "Vektorisieren fehlgeschlagen",
+            "message": "Das Bild konnte nicht vektorisiert werden – bei sehr großen Bildern reicht oft der Speicher nicht."
         }
     },
     "languages": {
@@ -236,5 +244,24 @@
         },
         "selectLoading": "Die Klick-Auswahl lädt noch – einen Moment.",
         "clickFailed": "Das Objekt konnte nicht ausgewählt werden."
+    },
+    "trace": {
+        "colors": "Farben",
+        "colorsHint": "Höchstzahl der Farben (2–32), die Papierfarbe mitgezählt – findet das Bild weniger, bleibt es bei weniger",
+        "format": "Format",
+        "backgroundHint": "Behalten: die Papierfarbe liegt als Fläche unter der Zeichnung. Entfernen: durchsichtiges Blatt.",
+        "advanced": "Erweitert",
+        "contrast": "Kontrast",
+        "contrastHint": "Verstärkt blasse Linien und räumt grauen Hintergrund auf (z. B. bei Scans)",
+        "detail": "Pfade",
+        "detailHint": "Wenige ↔ viele: links werden kleine Formen weggelassen und Umrisse grober nachgezogen, rechts bleibt jedes Detail",
+        "corners": "Ecken",
+        "cornersHint": "Rund ↔ eckig: links werden Übergänge zu Kurven, rechts zu scharfen Ecken",
+        "reset": "Zurücksetzen",
+        "info": "{colors} Farben · {shapes} Pfade · {nodes} Knoten",
+        "waiting": "Bild öffnen – die Vorschau folgt den Reglern",
+        "gradients": "Verläufe erkennen",
+        "gradientsHint": "Farbstufen ohne echte Kante dazwischen werden zu einer Fläche mit Verlauf zusammengelegt",
+        "infoGradients": "{colors} Farben · {gradients} Verläufe · {shapes} Pfade · {nodes} Knoten"
     }
 }

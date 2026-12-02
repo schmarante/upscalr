@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.4",
-    "astro": "^7.4.5",
+    "astro": "^7.4.14",
     "onnxruntime-web": "^1.31.1",
     "tailwindcss": "^4.3.4"
   },

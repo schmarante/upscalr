@@ -13,7 +13,7 @@ npm-Skripte, DDEV, `dist/`, Unterverzeichnis, GitHub Pages, Cross-Origin-Isolati
 | `npm test` | Kachel-Tests in Node (`tests/*.test.ts`, Node führt TypeScript direkt aus) |
 | `npm run check` | `astro check` (TypeScript strikt) |
 
-Node ≥ 22 (DDEV und CI: 24). Auf dem Host ist Node 16 → Befehle im Container: `ddev exec npm run build`.
+Node ≥ 22. Maßgeblich ist die Version im DDEV-Container (`nodejs_version: "24"` in `.ddev/config.yaml`); der Deploy (`node-version` in `static.yml`) baut mit derselben – beide zusammen ändern. Auf dem Host ist Node 16 → Befehle im Container: `ddev exec npm run build`.
 
 ## DDEV
 
@@ -50,6 +50,10 @@ Bei Push auf `master` (und von Hand): `npm ci` → `npm test` → **Modelle aus 
 **Größe:** GitHub Pages veröffentlicht höchstens 1 GB. `dist/` hatte 655 MB; das Modell zum Schärfen kommt deshalb nur als fp16 (129 MB statt zusätzlich 259 MB fp32, `precisions` in `models.json`) → rund 790 MB. Vor jedem neuen großen Modell nachrechnen. Sein Checkpoint (271 MB) kommt von Google Drive (offizielle Quelle) – nur noch beim Umwandeln eines neuen Stands (s.o.); scheitert der Download dort, Quelle tauschen (Prüfsumme bleibt gleich).
 
 Fallstrick: Die Umgebung `github-pages` kann Deploys auf bestimmte Branches beschränken. Erster Lauf (05.11.2026): Build ok, Deploy abgelehnt – „Branch "master" is not allowed to deploy to github-pages due to environment protection rules“. Abhilfe: Settings → Environments → `github-pages` → Deployment branches: `master` erlauben.
+
+### Paket-Updates (`.github/dependabot.yml`, 02.12.2026)
+
+Einmal pro Woche ein Pull Request gegen `develop` mit allen Minor-/Patch-Updates der npm-Pakete zusammen, Major-Updates einzeln; Sicherheitskorrekturen kommen sofort als eigener Pull Request. Vor dem Übernehmen: `npm test`, `npm run check`, `npm run build`; bei der Runtime zusätzlich die Messungen aus `docs/inference.md` / `docs/models.md`. Die Datei wirkt nur auf dem Standard-Branch des Repos (`develop`).
 
 ## Cross-Origin-Isolation
 

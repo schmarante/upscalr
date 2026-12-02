@@ -1,0 +1,13 @@
+# Keeps the npm packages current: once a week one pull request against develop with all minor and patch updates,
+# major updates one by one. Security fixes come as their own pull request right away (docs/deployment.md).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]

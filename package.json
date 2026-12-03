@@ -24,6 +24,6 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@webgpu/types": "^0.1.74",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   }
 }

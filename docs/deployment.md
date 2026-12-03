@@ -53,7 +53,7 @@ Fallstrick: Die Umgebung `github-pages` kann Deploys auf bestimmte Branches besc
 
 ### Paket-Updates (`.github/dependabot.yml`, 02.12.2026)
 
-Einmal pro Woche ein Pull Request gegen `develop` mit allen Minor-/Patch-Updates der npm-Pakete zusammen, Major-Updates einzeln; Sicherheitskorrekturen kommen sofort als eigener Pull Request. Vor dem Übernehmen: `npm test`, `npm run check`, `npm run build`; bei der Runtime zusätzlich die Messungen aus `docs/inference.md` / `docs/models.md`. Die Datei wirkt nur auf dem Standard-Branch des Repos (`develop`).
+Einmal pro Monat höchstens zwei Pull Requests gegen `develop`: einer mit allen Minor-/Patch-Updates der npm-Pakete, einer mit allen Major-Updates (03.12.2026 von wöchentlich/Majors einzeln umgestellt, Wunsch des Nutzers: weniger Rauschen); Sicherheitskorrekturen kommen sofort als eigener Pull Request. TypeScript-Majors sind ausgenommen, solange `@astrojs/check` nur TypeScript 5/6 als Peer akzeptiert (TypeScript 7 → `npm ci` scheitert mit ERESOLVE, geprüft 03.12.2026); Ausnahme in `dependabot.yml` entfernen, sobald es 7 erlaubt. Vor dem Übernehmen: `npm test`, `npm run check`, `npm run build`; bei der Runtime zusätzlich die Messungen aus `docs/inference.md` / `docs/models.md`. Die Datei wirkt nur auf dem Standard-Branch des Repos (`develop`).
 
 ## Cross-Origin-Isolation
 

@@ -1,13 +1,20 @@
-# Keeps the npm packages current: once a week one pull request against develop with all minor and patch updates,
-# major updates one by one. Security fixes come as their own pull request right away (docs/deployment.md).
+# Keeps the npm packages current with little noise: once a month at most two pull requests against develop,
+# one with all minor and patch updates, one with all major updates. Security fixes come as their own pull
+# request right away (docs/deployment.md).
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
     target-branch: "develop"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
+      major:
+        update-types: ["major"]
+    ignore:
+      # @astrojs/check only accepts TypeScript 5 or 6 (peer dependency); remove once it accepts 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]

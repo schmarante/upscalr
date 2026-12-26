@@ -86,7 +86,8 @@
         "cutout": "Hintergrund wird erkannt …",
         "refine": "Kanten werden verfeinert …",
         "sharpenTiles": "Schärfen: Kachel {done} / {total}",
-        "trace": "Wird vektorisiert …"
+        "trace": "Wird vektorisiert …",
+        "cancelling": "Wird abgebrochen …"
     },
     "view": {
         "before": "Vorher",
@@ -258,10 +259,14 @@
         "corners": "Ecken",
         "cornersHint": "Rund ↔ eckig: links werden Übergänge zu Kurven, rechts zu scharfen Ecken",
         "reset": "Zurücksetzen",
-        "info": "{colors} Farben · {shapes} Pfade · {nodes} Knoten",
+        "count": {
+            "colors": { "one": "{n} Farbe", "other": "{n} Farben" },
+            "gradients": { "one": "{n} Verlauf", "other": "{n} Verläufe" },
+            "shapes": { "one": "{n} Pfad", "other": "{n} Pfade" },
+            "nodes": { "one": "{n} Knoten", "other": "{n} Knoten" }
+        },
         "waiting": "Bild öffnen – die Vorschau folgt den Reglern",
         "gradients": "Verläufe erkennen",
-        "gradientsHint": "Farbstufen ohne echte Kante dazwischen werden zu einer Fläche mit Verlauf zusammengelegt",
-        "infoGradients": "{colors} Farben · {gradients} Verläufe · {shapes} Pfade · {nodes} Knoten"
+        "gradientsHint": "Farbstufen ohne echte Kante dazwischen werden zu einer Fläche mit Verlauf zusammengelegt"
     }
 }

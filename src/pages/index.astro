@@ -111,7 +111,8 @@ const OPTIONS = {
             <div data-brush-cursor hidden class="pointer-events-none absolute top-0 left-0 z-10 rounded-full border border-white/90 shadow-[0_0_0_1px_rgb(0_0_0/0.5)]"></div>
             <div data-divider hidden tabindex="0" role="separator" aria-orientation="vertical" data-i18n-aria="view.divider" aria-label={tr('view.divider')}
                 class="group absolute top-0 bottom-0 left-0 w-0 outline-none">
-                <div class="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_6px_rgb(0_0_0/0.6)]"></div>
+                <div class="absolute inset-y-0 -left-2 w-4 cursor-ew-resize"></div>
+                <div class="pointer-events-none absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_6px_rgb(0_0_0/0.6)]"></div>
                 <div class="absolute top-(--handle-y,50%) left-0 flex size-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center gap-0.5 rounded-full bg-black/60 text-white ring-2 ring-white/90 backdrop-blur-sm group-focus-visible:ring-sky-400">
                     <svg viewBox="0 0 16 16" class="size-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 2 8l4 4M10 4l4 4-4 4" /></svg>
                 </div>
@@ -121,11 +122,11 @@ const OPTIONS = {
         </div>
 
         <!-- start: no picture yet -->
-        <div id="start" class="pointer-events-none absolute inset-0 flex items-center justify-center p-6 max-md:pb-[22rem] md:pl-80">
-            <div class="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/15 bg-black/25 px-8 py-10 text-center">
-                <Fragment set:html={icon('image', 'size-10 text-white opacity-35')} />
+        <div id="start" class="pointer-events-none absolute inset-0 flex items-center justify-center p-6 max-md:p-3 max-md:pb-[calc(55dvh+3.25rem)] md:pl-80">
+            <div class="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/15 bg-black/25 px-8 py-10 text-center max-md:gap-2 max-md:px-5 max-md:py-4">
+                <Fragment set:html={icon('image', 'size-10 text-white opacity-35 max-md:size-7')} />
                 <div class="text-lg font-medium" data-i18n="start.title">{tr('start.title')}</div>
-                <div class="text-sm text-white/60" data-i18n="start.or">{tr('start.or')}</div>
+                <div class="text-sm text-white/60 max-md:hidden" data-i18n="start.or">{tr('start.or')}</div>
                 <button type="button" data-pick class={`${BUTTON_PRIMARY} mt-1 text-sm`}>
                     <Fragment set:html={icon('open', 'size-4')} />
                     <span data-i18n="start.pick">{tr('start.pick')}</span>
@@ -136,7 +137,7 @@ const OPTIONS = {
         </div>
 
         <!-- settings panel (app.ts): left on wide windows, at the bottom on narrow ones -->
-        <div id="panel" class="absolute top-5 left-5 z-10 flex max-h-[calc(100dvh-4rem)] w-72 flex-col gap-3 overflow-auto rounded-lg bg-black/60 p-3 text-xs text-white/90 backdrop-blur-sm max-md:inset-x-3 max-md:top-auto max-md:bottom-10 max-md:max-h-[55dvh] max-md:w-auto">
+        <div id="panel" class="absolute top-5 left-5 z-10 flex max-h-[calc(100dvh-4rem)] w-72 flex-col gap-3 overflow-auto rounded-lg bg-black/60 p-3 motion-safe:scroll-smooth text-xs text-white/90 backdrop-blur-sm max-md:inset-x-3 max-md:top-auto max-md:bottom-10 max-md:max-h-[55dvh] max-md:w-auto">
             <div class="flex items-center gap-2">
                 <Fragment set:html={logo('size-6 shrink-0 text-sky-400')} />
                 <span class="text-sm font-semibold tracking-wide text-white">UPSCALR</span>
@@ -149,7 +150,7 @@ const OPTIONS = {
                     <div data-file-name class="truncate text-white">{tr('panel.noImage')}</div>
                     <div data-file-size class="truncate text-white/50"></div>
                 </div>
-                <button type="button" data-pick class="shrink-0 rounded p-1 text-white/60 hover:bg-white/10 hover:text-white" data-i18n-title="panel.change" title={tr('panel.change')}>
+                <button type="button" data-pick class="shrink-0 rounded p-1 text-white/60 hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-40" data-i18n-title="panel.change" title={tr('panel.change')}>
                     <Fragment set:html={icon('open', 'size-4')} />
                 </button>
             </div>
@@ -272,6 +273,8 @@ const OPTIONS = {
                 <div data-hint hidden class="text-amber-300"></div>
             </div>
 
+            <!-- narrow windows: the panel scrolls, start/cancel stay in view at its lower edge -->
+            <div data-actions class="flex flex-col max-md:sticky max-md:-bottom-3 max-md:z-10 max-md:-mx-3 max-md:-my-2 max-md:bg-neutral-950 max-md:px-3 max-md:py-2">
             <button type="button" data-run disabled class={`${BUTTON_PRIMARY} py-2 text-sm`}>
                 <Fragment set:html={icon('upscale', 'size-4')} />
                 <span data-run-label>{tr('panel.start')}</span>
@@ -280,8 +283,7 @@ const OPTIONS = {
                 <Fragment set:html={icon('cross', 'size-3.5')} />
                 <span data-i18n="panel.cancel">{tr('panel.cancel')}</span>
             </button>
-
-
+            </div>
 
             <div data-download-box hidden class="flex flex-col gap-1.5 border-t border-white/10 pt-3">
                 <a data-download hidden class={`${BUTTON_PRIMARY} py-2 text-sm`} href="#">

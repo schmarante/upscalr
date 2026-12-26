@@ -39,6 +39,19 @@ type Role = 'upscale' | 'cutout' | 'deblur' | 'select-encoder' | 'select-decoder
 type Entry = { url: string; session: ort.InferenceSession; bytes: Uint8Array<ArrayBuffer>; ep: Backend };
 const sessions: Partial<Record<Role, Entry>> = {};
 const cancelled = new Set<number>();
+/** the model download of a run – cancelling aborts it */
+let loading: { id: number; abort: AbortController } | null = null;
+
+const tick = new MessageChannel();
+/**
+ * Throws when the run was cancelled. First lets waiting messages in: on the CPU backend the runtime only waits in
+ * microtasks, so without this the worker would see "cancel" only after the last tile (a message instead of a timer:
+ * timers are held back to 4 ms each, noticeable with hundreds of GPU tiles).
+ */
+async function stopIfCancelled(id: number) {
+    await new Promise<void>(resolve => { tick.port1.onmessage = () => resolve(); tick.port2.postMessage(0); });
+    if (cancelled.has(id)) throw new RunError('cancelled');
+}
 
 /**
  * The last cut-out, kept for editing (docs/ui.md "Auswahl bearbeiten"): the source pixels, the output before the mask
@@ -181,11 +194,15 @@ async function useModel(role: Role, ref: ModelRef, req: RunRequest): Promise<Ent
     await current?.session.release();
     delete sessions[role];
     let bytes: Uint8Array<ArrayBuffer>;
+    await stopIfCancelled(req.id);   // e.g. before the second model of a run
+    loading = { id: req.id, abort: new AbortController() };
     try {
         bytes = await loadModel(ref.url, ref.bytes, (loaded, total) =>
-            post({ type: 'progress', id: req.id, progress: { phase: 'download', loaded, total } }));
+            post({ type: 'progress', id: req.id, progress: { phase: 'download', loaded, total } }), loading.abort.signal);
     } catch (e) {
-        throw new RunError('download', String(e));
+        throw cancelled.has(req.id) ? new RunError('cancelled') : new RunError('download', String(e));
+    } finally {
+        loading = null;
     }
     pruneModels(req.keepUrls);
     post({ type: 'progress', id: req.id, progress: { phase: 'prepare' } });
@@ -229,7 +246,7 @@ async function runTiles(req: RunRequest, job: TileJob, session: ort.InferenceSes
     post({ type: 'progress', id: req.id, progress: { phase: 'tiles', done, total, tileSize: tile, step } });
     for (let r = 0; r < ys.length; r++) {
         for (let c = 0; c < xs.length; c++) {
-            if (cancelled.has(req.id)) throw new RunError('cancelled');
+            await stopIfCancelled(req.id);
             const wx = ramp(xs, c, tw, s);
             const input = new ort.Tensor('float32', tileInput(rgba, w, h, pad, xs[c], ys[r], tw, th), [1, 3, th, tw]);
             const t0 = debug ? performance.now() : 0;
@@ -292,7 +309,7 @@ async function deblur(req: RunRequest, rgba: Uint8ClampedArray, w: number, h: nu
 async function cutoutMask(req: RunRequest, bitmap: ImageBitmap): Promise<Uint8ClampedArray<ArrayBuffer>> {
     const { size, mean, std } = req.cutout!;
     const entry = await useModel('cutout', req.cutout!, req);
-    if (cancelled.has(req.id)) throw new RunError('cancelled');
+    await stopIfCancelled(req.id);
     post({ type: 'progress', id: req.id, progress: { phase: 'cutout' } });
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -482,7 +499,7 @@ async function run(req: RunRequest) {
             edit = null;
             scaleIntoAlpha(maskCanvas(mask, size), size, size, 0, out, outW, outH, true);
             // edges: guided filter on the picture + foreground colours (matte.ts)
-            if (cancelled.has(req.id)) throw new RunError('cancelled');
+            await stopIfCancelled(req.id);
             post({ type: 'progress', id: req.id, progress: { phase: 'refine' } });
             const t0 = performance.now();
             refineCutout(out, outW, outH, Math.max(outW, outH) / size);
@@ -694,6 +711,7 @@ scope.onmessage = (ev: MessageEvent<ToWorker>) => {
         queue = queue.then(() => run(msg));
     } else if (msg.type === 'cancel') {
         cancelled.add(msg.id);
+        if (loading?.id === msg.id) loading.abort.abort();
     } else if (msg.type === 'edit-start') {
         queue = queue.then(() => editStart(msg));
     } else if (msg.type === 'edit-click') {

@@ -13,6 +13,8 @@ export class Tracer {
     private waiting: { settings: TraceSettings; bitmap?: ImageBitmap } | null = null;
     /** a picture was sent and not replaced since */
     private loaded = false;
+    /** the picture is being decoded: the newest settings asked for so far (sent along with it) */
+    private loading: TraceSettings | null = null;
 
     /** result of the newest request; `busy` changes: onBusy */
     onResult: (r: TraceResult) => void = () => {};
@@ -24,6 +26,7 @@ export class Tracer {
     /** forget the picture (a new one was opened); results of running requests are dropped */
     reset() {
         this.loaded = false;
+        this.loading = null;
         this.waiting?.bitmap?.close();
         this.waiting = null;
         this.nextId++;
@@ -32,12 +35,21 @@ export class Tracer {
     /** trace with these settings; `bitmap` loads a new picture first (otherwise the loaded one is used) */
     request(settings: TraceSettings, bitmap?: () => Promise<ImageBitmap>) {
         if (this.loaded || !bitmap) { this.send(settings); return; }
-        this.loaded = true;
+        const decoding = !!this.loading;
+        this.loading = settings;
+        if (decoding) return;
         const id = this.nextId;
         bitmap().then(b => {
             if (id !== this.nextId) { b.close(); return; }
-            this.send(settings, b);
-        }).catch(e => { this.loaded = false; this.onError(String(e)); });
+            const newest = this.loading ?? settings;
+            this.loading = null;
+            this.loaded = true;
+            this.send(newest, b);
+        }).catch(e => {
+            if (id !== this.nextId) return;
+            this.loading = null;
+            this.onError(String(e));
+        });
     }
 
     private send(settings: TraceSettings, bitmap?: ImageBitmap) {

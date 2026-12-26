@@ -10,7 +10,7 @@ import { loadManifest, publicUrl, Upscaler, UpscaleError, type BackendInfo, type
 import { BRUSHES, SelectionEditor, type EditHistory, type Tool } from './editor';
 import { cachedModels } from './model-cache';
 import { ALPHA_FORMATS, detectMime, FORMATS, resultName } from './image-io';
-import { showNotice } from './notice';
+import { closeNotice, showNotice } from './notice';
 import { buildAbout } from './about';
 import { segmented } from './ui-controls';
 import { CONTENT, CUTOUT, EDIT, ENCODE, GRAIN, LIMITS, SHARPEN, TILING, TRACE } from './config';
@@ -66,8 +66,8 @@ try {
 } catch { /* storage blocked or broken */ }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ } };
 
-/** sharpness: measured on opening (null while the worker measures) */
-interface Source { file: File; name: string; mime: string; url: string; width: number; height: number; sharpness: Sharpness | null }
+/** sharpness: measured on opening (null while the worker measures); suggested: the sharpening suggestion was shown for it */
+interface Source { file: File; name: string; mime: string; url: string; width: number; height: number; sharpness: Sharpness | null; suggested: boolean }
 /** key: settings it was made with (another key = outdated); grain: the grain in it (0…1) */
 interface Result extends UpscaleResult { url: string; name: string; key: string; grain: number }
 
@@ -78,6 +78,14 @@ let source: Source | null = null;
 let result: Result | null = null;
 let traced: Traced | null = null;
 let running: { cancel: () => void } | null = null;
+/** a run was asked for, the picture is being decoded for it (a second click must not start another one) */
+let starting = false;
+/** cancelling was asked for – it takes effect after the current tile */
+let cancelling = false;
+/** when the last run started: the cancel button takes the place of the start button – a double click must not cancel */
+let startedAt = 0;
+/** counts opened files: of two opened quickly the later one wins, whichever is decoded first */
+let openToken = 0;
 /** the worker still holds the last result (cleared when a new run starts) – needed for editing and a new grain */
 let workerHasResult = false;
 /** writing the result again with another grain */
@@ -102,8 +110,9 @@ const megabytes = (bytes: number) => bytes < 1048576
     : `${(bytes / 1048576).toLocaleString(getLocale(), { maximumFractionDigits: bytes < 10485760 ? 1 : 0 })}${NBSP}MB`;
 const duration = (ms: number) => {
     const s = ms / 1000;
-    if (s < 60) return `${s.toLocaleString(getLocale(), { maximumFractionDigits: s < 10 ? 1 : 0 })}${NBSP}s`;
-    return `${Math.floor(s / 60)}${NBSP}min ${Math.round(s % 60)}${NBSP}s`;
+    if (s < 59.5) return `${s.toLocaleString(getLocale(), { maximumFractionDigits: s < 10 ? 1 : 0 })}${NBSP}s`;
+    const whole = Math.round(s);   // rounded first: never "1 min 60 s"
+    return `${Math.floor(whole / 60)}${NBSP}min ${whole % 60}${NBSP}s`;
 };
 const dims = (w: number, h: number) => `${num(w)}${NBSP}×${NBSP}${num(h)}`;
 
@@ -162,7 +171,7 @@ const cancelButton = $<HTMLButtonElement>('[data-cancel]', panel);
 const download = $<HTMLAnchorElement>('[data-download]', panel);
 const progressBox = $('[data-progress]', panel);
 
-const setContent = segmented($('[data-seg="content"]', panel), v => { settings.content = v as Content; changed(); });
+const setContent = segmented($('[data-seg="content"]', panel), v => { settings.content = v as Content; changed(); suggestSharpen(); });
 const setQuality = segmented($('[data-seg="quality"]', panel), v => { settings.quality = v as Quality; changed(); });
 const setSmoothing = segmented($('[data-seg="smoothing"]', panel), v => { settings.smoothing = v as Smoothing; changed(); });
 const grainInput = $<HTMLInputElement>('[data-grain]', panel);
@@ -186,6 +195,7 @@ setSharpen(settings.sharpen);
 function chooseSharpen(mode: Sharpen) {
     const file = sharpenFile();
     if (mode === 'off' || settings.sharpenConsent || !file || cached.has(file.url)) {
+        closeNotice('sharpen');   // an open suggestion or question is answered with this
         settings.sharpen = mode;
         changed();
         return;
@@ -209,10 +219,12 @@ function enableSharpen(mode: SharpenMode) {
     changed();
 }
 
-/** a soft photo, sharpening off and never asked: suggest it (with the download size – the answer is the consent) */
+/** a soft photo, sharpening off and never asked: suggest it, once per picture (with the download size – the answer is
+ *  the consent); not while tracing, there is nothing to sharpen */
 function suggestSharpen() {
     const file = sharpenFile();
-    if (!source?.sharpness?.soft || settings.content !== 'photo' || settings.sharpen !== 'off' || settings.sharpenAsked || !file) return;
+    if (!source?.sharpness?.soft || source.suggested || tracing() || settings.content !== 'photo' || settings.sharpen !== 'off' || settings.sharpenAsked || !file) return;
+    source.suggested = true;
     const download = settings.sharpenConsent || cached.has(file.url) ? '' : ` ${t('notice.soft.download', { size: megabytes(file.bytes) })}`;
     showNotice({
         id: 'sharpen', icon: 'info', title: t('notice.soft.title'), message: t('notice.soft.message') + download,
@@ -226,10 +238,18 @@ function suggestSharpen() {
 
 function changed() {
     saveSettings();
+    if (settings.content !== 'photo') closeNotice('sharpen');
     if (source && !result && !traced) compare.resize(source.width * viewFactor(), source.height * viewFactor());
     updatePanel();
     regrain();   // back to the settings of the result, but with another grain
 }
+
+/** "16 colours · 2 gradients · 168 paths · 2,800 nodes" (gradients only when there are some) */
+const traceInfo = (r: Traced) => (['colors', 'gradients', 'shapes', 'nodes'] as const)
+    .filter(k => k !== 'gradients' || r.gradients).map(k => t(`trace.count.${k}`, { count: r[k], n: num(r[k]) })).join(' · ');
+
+/** the lower end of the panel – progress and download – into view (small windows, where the panel scrolls) */
+const revealEnd = () => { panel.scrollTop = panel.scrollHeight; };
 
 function updatePanel() {
     const trace = tracing();
@@ -239,6 +259,9 @@ function updatePanel() {
     $('[data-grain-row]', panel).hidden = settings.content !== 'photo';
     $('[data-sharpen-row]', panel).hidden = settings.content !== 'photo';
     grainInput.disabled = !!running || !!editor;
+    // locked in the middle of a run or an edit (setMode, openFile)
+    for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-seg="mode"] button')) b.disabled = !!running || regraining || !!editor;
+    $<HTMLButtonElement>('[data-file] [data-pick]', panel).disabled = !!running;
     showGrain();
     // name of the current choice next to the row name (the options are icons only)
     for (const el of panel.querySelectorAll<HTMLElement>('[data-current]')) {
@@ -250,7 +273,7 @@ function updatePanel() {
     const fileBox = $('[data-file]', panel);
     $('[data-file-name]', fileBox).textContent = source ? source.name : t('panel.noImage');
     $('[data-file-name]', fileBox).title = source?.name ?? '';
-    $('[data-file-size]', fileBox).textContent = source ? `${dims(source.width, source.height)}${NBSP}px · ${FORMATS[source.mime]?.label ?? source.mime}${source.sharpness?.soft ? ` · ${t('panel.soft')}` : ''}` : '';
+    $('[data-file-size]', fileBox).textContent = source ? `${dims(source.width, source.height)}${NBSP}px · ${FORMATS[source.mime]?.label ?? source.mime}${source.sharpness?.soft && !trace ? ` · ${t('panel.soft')}` : ''}` : '';
 
     const sizeLine = $('[data-size]', panel);
     const tooLarge = !!source && !fits(source.width, source.height, settings.factor);
@@ -284,9 +307,11 @@ function updatePanel() {
     $('[data-run-label]', runButton).textContent = t(result ? label.replace('start', 'again') : label);
     runButton.hidden = !!running || trace;
     cancelButton.hidden = !running;
+    cancelButton.disabled = cancelling;
+    $('[data-actions]', panel).hidden = trace && !running;
 
     download.hidden = trace ? !traced : !result;
-    $('[data-trace-info]', panel).textContent = traced ? t(traced.gradients ? 'trace.infoGradients' : 'trace.info', { colors: num(traced.colors), gradients: num(traced.gradients), shapes: num(traced.shapes), nodes: num(traced.nodes) }) : source ? '' : t('trace.waiting');
+    $('[data-trace-info]', panel).textContent = traced ? traceInfo(traced) : source ? '' : t('trace.waiting');
     if (trace) {
         if (traced) {
             download.href = traced.fileUrl;
@@ -343,6 +368,7 @@ function showProgress(p: Progress | null) {
         fraction = 1;
         text = t('progress.encode');
     }
+    if (cancelling) { text = t('progress.cancelling'); extra = ''; }
     label.textContent = text;
     detail.textContent = extra;
     bar.style.width = `${Math.round(fraction * 100)}%`;
@@ -355,6 +381,7 @@ const detail = (e: unknown) => (DEBUG ? `\n${String(e)}` : '');
 
 async function openFile(picked: File) {
     if (running) return;
+    const token = ++openToken;
     // read once into memory: a phone's picker hands out a reference that can become unreadable later (the picture
     // was shown, starting then failed) – everything afterwards works on this copy
     let file: File;
@@ -366,6 +393,7 @@ async function openFile(picked: File) {
         return;
     }
     const mime = await detectMime(file);
+    if (token !== openToken) return;
     if (!mime.startsWith('image/')) {
         showNotice({ id: 'open', icon: 'warning', title: t('notice.notImage.title'), message: t('notice.notImage.message', { name: file.name }), timeout: 8000 });
         return;
@@ -381,11 +409,14 @@ async function openFile(picked: File) {
         showNotice({ id: 'open', icon: 'warning', title: t('notice.decode.title'), message: t('notice.decode.message', { name: file.name }) + detail(e), timeout: 10000 });
         return;
     }
+    if (token !== openToken) return;
+    cancelRun();   // started while this picture was decoded – its result would be dropped anyway
+    for (const id of ['open', 'error', 'format', 'sharpen']) closeNotice(id);   // about the picture before
     if (editor) endEdit();
     if (source) URL.revokeObjectURL(source.url);
     clearResult();
     tracer.reset();
-    const opened: Source = { file, name: file.name || `image.${FORMATS[mime]?.ext ?? 'png'}`, mime, url: URL.createObjectURL(file), width, height, sharpness: null };
+    const opened: Source = { file, name: file.name || `image.${FORMATS[mime]?.ext ?? 'png'}`, mime, url: URL.createObjectURL(file), width, height, sharpness: null, suggested: false };
     source = opened;
     debugLog('open', source.name, mime, width, height);
     // how sharp is it really? (worker, a fraction of a second) – a soft photo may get the sharpening suggestion
@@ -408,6 +439,15 @@ async function openFile(picked: File) {
     if (tracing()) startTrace();
 }
 
+/** stops the run after the current tile (a model download at once); says so until then */
+function cancelRun() {
+    if (!running || cancelling) return;
+    cancelling = true;
+    running.cancel();
+    showProgress({ phase: 'prepare' });
+    updatePanel();
+}
+
 function clearResult() {
     if (result) URL.revokeObjectURL(result.url);
     result = null;
@@ -428,7 +468,7 @@ function workerNotice(n: WorkerNotice) {
 }
 
 async function upscale() {
-    if (!source || running || tracing()) return;
+    if (!source || running || starting || tracing()) return;
     const need = neededModels();
     if (need.missing || (!need.upscale && !need.cutout && !need.sharpen)) return;
     const key = settingsKey();
@@ -436,7 +476,10 @@ async function upscale() {
     const src = source;
     // transparency needs a format that can hold it (JPEG cannot) → PNG
     const mime = need.cutout && !ALPHA_FORMATS.has(src.mime) ? 'image/png' : src.mime;
+    for (const id of ['open', 'error', 'format', 'sharpen']) closeNotice(id);   // about the run before
+    const grain = grainAmount(), factor = settings.factor;   // like the models: as set when started
     let bitmap: ImageBitmap;
+    starting = true;
     try {
         bitmap = await createImageBitmap(src.file);
     } catch (e) {
@@ -444,14 +487,16 @@ async function upscale() {
         console.warn('cannot decode image:', e);
         showNotice({ id: 'open', icon: 'warning', title: t('notice.decodeRun.title'), message: t('notice.decodeRun.message', { name: src.name }) + detail(e) });
         return;
+    } finally {
+        starting = false;
     }
-    const grain = grainAmount();
+    if (source !== src || tracing()) { bitmap.close(); return; }   // another picture or mode meanwhile
     workerHasResult = false;   // the worker drops the last result when the run starts
     editHistory = null;
     const job = upscaler.run({
         bitmap,
         grain,
-        factor: settings.factor,
+        factor,
         upscale: need.upscale,
         cutout: need.cutout,
         sharpen: need.sharpen,
@@ -462,11 +507,13 @@ async function upscale() {
         keepUrls: allModelUrls(),
     }, showProgress, workerNotice);
     running = job;
+    startedAt = performance.now();
     // again with a result on screen: right of the divider the softened picture instead of the old result (outdated –
     // or empty after a cut-out that found nothing)
     if (result) compare.setWorking(true);
     showProgress({ phase: 'prepare' });
     updatePanel();
+    revealEnd();
     try {
         const r = await job.promise;
         if (source !== src) return;   // another image was opened meanwhile (not possible while running – safety)
@@ -490,10 +537,12 @@ async function upscale() {
         }
     } finally {
         running = null;
+        cancelling = false;
         compare.setWorking(false);
         showProgress(null);
         cached = await cachedModels();
         updatePanel();
+        if (result?.key === key) revealEnd();
     }
 }
 
@@ -502,21 +551,22 @@ async function regrain() {
     if (!result || !workerHasResult || running || regraining || editor || result.key !== settingsKey()) return;
     const grain = grainAmount();
     if (grain === result.grain) return;
+    const old = result;
     regraining = true;
     updatePanel();
     showProgress({ phase: 'encode' });
     try {
         const r = await upscaler.regrain(grain, showProgress);
-        const old = result;
+        if (result !== old) return;   // another picture was opened meanwhile
         result = { ...r, ms: old.ms, url: URL.createObjectURL(r.blob), name: old.name, key: old.key, grain };
         URL.revokeObjectURL(old.url);
         compare.setAfter(result.url, r.width, r.height, r.alpha);
         debugLog('grain', grain, `${Math.round(r.ms)} ms`);
     } catch (e) {
-        showNotice({ id: 'error', icon: 'warning', title: t('notice.error.title'), message: `${t(`notice.error.${e instanceof UpscaleError ? e.code : 'unknown'}`)}${DEBUG ? `\n${e}` : ''}` });
+        if (result === old) showNotice({ id: 'error', icon: 'warning', title: t('notice.error.title'), message: `${t(`notice.error.${e instanceof UpscaleError ? e.code : 'unknown'}`)}${DEBUG ? `\n${e}` : ''}` });
     } finally {
         regraining = false;
-        showProgress(null);
+        if (!running) showProgress(null);
         updatePanel();
     }
     if (result && result.grain !== grainAmount()) regrain();
@@ -547,6 +597,7 @@ tracer.onBusy = busy => {
 };
 tracer.onResult = r => {
     if (!source || !tracing()) return;
+    closeNotice('error');
     const old = traced;
     const name = `${source.name.replace(/\.[^./\\]+$/, '') || 'image'}-trace.${VECTOR_FORMATS[settings.trace.format].ext}`;
     traced = { ...r, previewUrl: URL.createObjectURL(r.preview), fileUrl: URL.createObjectURL(r.file), name };
@@ -596,16 +647,19 @@ const setMode = segmented($('[data-seg="mode"]', panel), v => {
     // each mode has its own result: start clean
     clearResult();
     tracer.reset();
+    for (const id of ['error', 'format', 'sharpen']) closeNotice(id);
     progressBox.hidden = true;
     if (source) compare.resize(source.width * viewFactor(), source.height * viewFactor());
     updatePanel();
     startTrace();
+    suggestSharpen();
 });
 setMode(settings.mode);
 setTraceFormat(settings.trace.format);
 setTraceBackground(settings.trace.background ? 'keep' : 'remove');
 showTraceValues();
-cancelButton.addEventListener('click', () => running?.cancel());
+// detail: 2 = second click of a double click that began on the start button (also when a busy page handles it late)
+cancelButton.addEventListener('click', e => { if (e.detail < 2 && performance.now() - startedAt > 400) cancelRun(); });
 
 // --- file input, drop, paste ---
 
@@ -646,8 +700,9 @@ window.addEventListener('keydown', e => {
     if (editor && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) editor.redo(); else editor.undo(); return; }
     if (editor && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }
     if (editor && (e.key === '[' || e.key === ']')) { setBrush(editor.radius * (e.key === ']' ? 1.25 : 0.8)); return; }
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape' && running) running.cancel();
+    // the About window has its own keys (Esc closes it); sliders and checkboxes do not use these keys
+    if (aboutDialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && running) cancelRun();
     else if (e.key === '0' && source) compare.fit();
     else if (e.key === '1' && source) compare.actualSize();
 });
@@ -721,7 +776,7 @@ async function startEdit() {
     const encModel = manifest?.models['select-encoder'], decModel = manifest?.models['select-decoder'];
     const enc = fileOf(encModel), dec = fileOf(decModel);
     if (!result || !enc || !dec || !encModel?.input || editor || running) return;
-    const width = result.width;
+    const target = result, width = result.width;
     let selectReady = false;
     editStatus.dataset.sticky = '1';
     editStatus.textContent = t('edit.status.preparing');
@@ -745,6 +800,7 @@ async function startEdit() {
                 if (editor?.tool === 'add' || editor?.tool === 'sub') setTool('keep');
             },
         });
+        if (result !== target || running) { delete editStatus.dataset.sticky; return; }   // another picture or run meanwhile
         const inset = Math.max(4, Math.round((4 * Math.max(session.w, session.h)) / 1024));
         editor = new SelectionEditor(session, upscaler, width, inset, editHistory);
         editor.selectReady = selectReady;
@@ -756,6 +812,7 @@ async function startEdit() {
         compare.setBackground(background);
         if (selectReady) delete editStatus.dataset.sticky;
         setTool(editor.selectReady || !editStatus.dataset.sticky ? 'add' : 'keep');
+        panel.scrollTop = 0;   // the tools are at the top
     } catch (e) {
         console.warn('editing failed:', e);
         showNotice({ id: 'edit', icon: 'warning', title: t('edit.status.failed'), message: DEBUG ? String(e) : '', timeout: 8000 });
@@ -777,6 +834,7 @@ function endEdit() {
 
 async function applyEdit() {
     if (!editor || !result || applying) return;
+    const session = editor, old = result;
     applying = true;
     editUi();
     showProgress({ phase: 'refine' });
@@ -784,19 +842,21 @@ async function applyEdit() {
         const grain = grainAmount();
         const history = editor.history();
         const r = await upscaler.editApply(editor.current(), grain, showProgress);
+        if (editor !== session || result !== old) return;   // another picture was opened meanwhile
         editHistory = history;
-        const old = result;
         result = { ...r, url: URL.createObjectURL(r.blob), name: old.name, key: old.key, grain };
         URL.revokeObjectURL(old.url);
         endEdit();
         compare.setAfter(result.url, r.width, r.height, true);
     } catch (e) {
+        if (editor !== session) return;
         showNotice({ id: 'error', icon: 'warning', title: t('notice.error.title'), message: `${t('notice.error.encode')}${DEBUG ? `\n${e}` : ''}` });
         applying = false;
         editUi();
     } finally {
-        showProgress(null);
+        if (!running) showProgress(null);
         updatePanel();
+        if (!editor && result) revealEnd();
     }
 }
 
@@ -844,7 +904,7 @@ $('[data-about-close]', aboutDialog).addEventListener('click', () => aboutDialog
 aboutDialog.addEventListener('click', e => { if (e.target === aboutDialog) aboutDialog.close(); });
 document.addEventListener('upscalr:language', () => {
     applyDom();
-    updatePanel();
+    editUi();   // the panel too; tool hint and status while editing
     $('[data-about-body]', aboutDialog).replaceChildren(buildAbout({ compute: compute() }));
 });
 

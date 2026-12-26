@@ -86,7 +86,8 @@
         "cutout": "Detecting the background …",
         "refine": "Refining the edges …",
         "sharpenTiles": "Sharpening: tile {done} / {total}",
-        "trace": "Vectorising …"
+        "trace": "Vectorising …",
+        "cancelling": "Cancelling …"
     },
     "view": {
         "before": "Before",
@@ -258,10 +259,14 @@
         "corners": "Corners",
         "cornersHint": "Round ↔ angular: to the left transitions become curves, to the right sharp corners",
         "reset": "Reset",
-        "info": "{colors} colours · {shapes} paths · {nodes} nodes",
+        "count": {
+            "colors": { "one": "{n} colour", "other": "{n} colours" },
+            "gradients": { "one": "{n} gradient", "other": "{n} gradients" },
+            "shapes": { "one": "{n} path", "other": "{n} paths" },
+            "nodes": { "one": "{n} node", "other": "{n} nodes" }
+        },
         "waiting": "Open a picture – the preview follows the sliders",
         "gradients": "Detect gradients",
-        "gradientsHint": "Colour bands without a real edge between them are joined into one area with a gradient",
-        "infoGradients": "{colors} colours · {gradients} gradients · {shapes} paths · {nodes} nodes"
+        "gradientsHint": "Colour bands without a real edge between them are joined into one area with a gradient"
     }
 }

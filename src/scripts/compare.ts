@@ -229,6 +229,7 @@ export class CompareView {
         if (this.editCanvas) canvas.classList.toggle('[image-rendering:pixelated]', sharp);
         if (split) {
             const x = this.tx + this.dx * z;
+            this.divider.setAttribute('aria-valuenow', String(Math.round((this.dx / this.lw) * 100)));
             this.divider.style.transform = `translateX(${x}px)`;
             // handle and labels in the visible part of the picture (not behind the panel, not off screen)
             const { height } = this.stage.getBoundingClientRect();
@@ -249,8 +250,9 @@ export class CompareView {
             return [(e.clientX - r.left - this.tx) / this.z, (e.clientY - r.top - this.ty) / this.z];
         };
         let editing = false;
-        window.addEventListener('keydown', e => { if (e.code === 'Space' && this.editCanvas && !(e.target instanceof HTMLInputElement)) { this.spaceDown = true; e.preventDefault(); } });
-        window.addEventListener('keyup', e => { if (e.code === 'Space') this.spaceDown = false; });
+        window.addEventListener('keydown', e => { if (e.code === 'Space' && this.editCanvas && !(e.target instanceof HTMLInputElement && e.target.type === 'checkbox')) { this.spaceDown = true; e.preventDefault(); } });
+        window.addEventListener('keyup', e => { if (e.code === 'Space' && this.spaceDown) { this.spaceDown = false; e.preventDefault(); } });   // no click on a focused button
+        window.addEventListener('blur', () => { this.spaceDown = false; });
         stage.addEventListener('pointerdown', e => {
             if (!this.lw) return;
             // edit mode: left button = tool (unless space is held), middle button = pan

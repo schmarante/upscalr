@@ -5,8 +5,8 @@ Aufbau der Seite, Panel, Bild öffnen, Vorher/Nachher-Vergleich, Vorschau-Hinter
 ## Aufbau (`src/pages/index.astro`, Logik `src/scripts/app.ts`)
 
 - Ganzes Fenster = Bühne `#stage` (Vergleichsansicht). Darüber:
-  - **Panel** `#panel` oben links (w-72, `bg-black/60` + Blur wie bei RINDR); unter 768 px Breite unten über die volle Breite (max. 55 % Höhe, scrollt).
-  - **Startkarte** `#start` (nur ohne Bild): „Bild hierher ziehen“, Einfügen-Hinweis, Knopf „Bild auswählen“, Formate, Datenschutz-Satz. Auf breiten Fenstern rechts vom Panel zentriert.
+  - **Panel** `#panel` oben links (w-72, `bg-black/60` + Blur wie bei RINDR); unter 768 px Breite unten über die volle Breite (max. 55 % Höhe, scrollt; Start/Abbrechen bleiben als Leiste `[data-actions]` am unteren Rand sichtbar, beim Start und nach dem Ergebnis rollt das Panel ans Ende – `revealEnd()` –, damit Fortschritt und „Herunterladen“ zu sehen sind).
+  - **Startkarte** `#start` (nur ohne Bild): „Bild hierher ziehen“, Einfügen-Hinweis, Knopf „Bild auswählen“, Formate, Datenschutz-Satz. Auf breiten Fenstern rechts vom Panel zentriert; auf schmalen kompakt über dem Panel (ohne Einfügen-Hinweis).
   - **Zoom-Werkzeuge** `#view-tools` unten rechts (Einpassen, Originalgröße, Zoom in %), nur mit Bild, nicht auf schmalen Fenstern.
   - Markenzeile unten links mit „Über“ (schmal: „Über“ unten rechts).
 - Deutsche Texte werden schon beim Build gerendert (kein Aufblitzen), andere Sprachen per `applyDom()`.
@@ -22,12 +22,13 @@ Reihenfolge: Logo + Name · Bild (Name, Größe, Format, Knopf „Bild öffnen�
 - **Zustimmung zum Download** (Wunsch des Nutzers): das Modell (129 MB) wird nur geladen, wenn der Nutzer zugestimmt hat – (a) **Vorschlag** beim ersten weichen Foto (Schärfen aus, noch nie beantwortet): Hinweis „Weiches Foto erkannt“ mit Downloadgröße und den Knöpfen „Schnell schärfen“ / „Gründlich schärfen“ / „Nein, danke“; jede Antwort gilt (`sharpenAsked`), Schließen per × nicht (dann beim nächsten weichen Foto wieder). (b) Wahl im Panel ohne Zustimmung und ohne Modell im Cache: Rückfrage „Modell zum Schärfen laden?“ (Laden / Abbrechen); bis zur Antwort bleibt der Schalter auf dem alten Wert. Zustimmung (`sharpenConsent`) bleibt gespeichert; liegt das Modell schon im Cache, wird nicht gefragt. Das Modell kommt wie alle von dieser Seite (`connect-src 'self'`).
 - Einstellungen (Inhalt, Qualität, Glättung, Körnung, Schärfen samt Zustimmung/Vorschlag beantwortet, Faktor, Hintergrund) bleiben je Browser erhalten (`localStorage` `upscalr.settings`, Fehler beim Speichern egal).
 - Das Ergebnis bleibt bei geänderten Einstellungen sichtbar; Knopf wird zu „Erneut hochskalieren“, Zusatz „Einstellungen geändert“. Ohne Änderung ist er gesperrt.
+- **Abbrechen** (`cancelRun()`; Knopf oder Esc, auch mit Fokus auf einem Regler): Knopf gesperrt und „Wird abgebrochen …“, bis die laufende Kachel fertig ist. Der Knopf steht an der Stelle des Startknopfs – Klicks in den ersten 400 ms zählen nicht (Doppelklick auf Start brach sonst sofort wieder ab). Modus und „Bild öffnen“ sind während des Laufs gesperrt.
 - Kein automatischer Start nach dem Öffnen (das Qualitätsmodell ist beim ersten Mal 32 MB Download).
 - Segment-Schalter, Knöpfe: Klassen und `segmented()` aus `src/scripts/ui-controls.ts` (einheitlicher Stil; Segment-Knöpfe sind kompakt `h-7 min-w-8`, Inhalt zentriert – Icon oder kurzer Text).
 
 ## Modus Vektorisieren (01.12.2026, Wunsch des Nutzers; Technik in `docs/trace.md`)
 
-Erste Zeile im Panel: **Modus** Hochskalieren | Vektorisieren (Icons `upscale`, `vector`). Im Modus Vektorisieren ersetzen die Tracer-Zeilen (`[data-mode-box="trace"]`) die Hochskalier-Zeilen: **Farben** (Regler 2–32), **Format** SVG | PDF | EPS, **Hintergrund** Behalten | Entfernen, aufklappbar **Erweitert** mit **Kontrast**, **Pfade** (wenige ↔ viele), **Ecken** (rund ↔ eckig), Haken **Verläufe erkennen** (Standard an) und „Zurücksetzen“ (setzt die drei erweiterten Regler zurück), darunter „n Farben · [n Verläufe ·] n Pfade · n Knoten“.
+Erste Zeile im Panel: **Modus** Hochskalieren | Vektorisieren (Icons `upscale`, `vector`). Im Modus Vektorisieren ersetzen die Tracer-Zeilen (`[data-mode-box="trace"]`) die Hochskalier-Zeilen: **Farben** (Regler 2–32), **Format** SVG | PDF | EPS, **Hintergrund** Behalten | Entfernen, aufklappbar **Erweitert** mit **Kontrast**, **Pfade** (wenige ↔ viele), **Ecken** (rund ↔ eckig), Haken **Verläufe erkennen** (Standard an) und „Zurücksetzen“ (setzt die drei erweiterten Regler zurück), darunter „n Farben · [n Verläufe ·] n Pfade · n Knoten“ (Ein-/Mehrzahl: `trace.count.*`).
 
 - **Kein Startknopf**: Öffnen eines Bildes und jede Änderung vektorisieren sofort neu (`startTrace()` in app.ts); die Regler wirken beim Ziehen (`input`). `Tracer` (tracer.ts) verwirft wartende Anfragen bis auf die neueste. Währenddessen „Wird vektorisiert …“ im Fortschrittsfeld.
 - Vorschau: das SVG als „Nachher“ in der Vergleichsansicht in Bildgröße (Faktor 1), bleibt beim Zoomen scharf; bei „Hintergrund entfernen“ mit den Vorschau-Hintergründen.
@@ -36,7 +37,7 @@ Erste Zeile im Panel: **Modus** Hochskalieren | Vektorisieren (Icons `upscale`, 
 
 ## Bild öffnen
 
-Datei-Dialog (`#file-input`, `accept="image/*"`, Knöpfe mit `data-pick`), **Drag & Drop** aufs Fenster (Overlay `#drop-overlay`; während einer Berechnung gesperrt), **Einfügen** aus der Zwischenablage (Strg+V, erstes Bild). Ein neues Bild verwirft das alte Ergebnis.
+Datei-Dialog (`#file-input`, `accept="image/*"`, Knöpfe mit `data-pick`), **Drag & Drop** aufs Fenster (Overlay `#drop-overlay`; während einer Berechnung gesperrt), **Einfügen** aus der Zwischenablage (Strg+V, erstes Bild). Ein neues Bild verwirft das alte Ergebnis und schließt die Hinweise zum alten; von zwei schnell nacheinander geöffneten gilt das spätere (`openToken`). Läuft gerade „Körnung“ oder „Übernehmen“, wird deren Ergebnis verworfen.
 
 Die Datei wird beim Öffnen **einmal komplett in den Speicher gelesen** (`openFile()` → neues `File` aus `arrayBuffer()`), alles Weitere (Vorschau, Dekodieren beim Start, Bearbeiten) arbeitet auf dieser Kopie. Grund (05.11.2026, Handy): der Datei-Dialog auf Android liefert einen Verweis, der später unlesbar werden kann – das Bild erschien, beim Start kam „Format nicht lesbar“. Das Dateifeld wird erst nach dem Lesen geleert. Hinweise: `notice.read` (Datei nicht lesbar, z.B. Foto nur in der Cloud), `notice.decode` (Format beim Öffnen nicht lesbar), `notice.decodeRun` (beim Start nicht dekodierbar, obwohl es beim Öffnen ging – meist Speicher); mit `?debug` hängt die Meldung des Browsers an, die Konsole bekommt sie immer (`console.warn`).
 
@@ -67,7 +68,7 @@ Nach dem Freistellen: Knopf „Auswahl bearbeiten“ (nur wenn das Ergebnis frei
 |---|---|
 | **Objekt +** | Klick fügt das Objekt unter dem Mauszeiger hinzu (Klick-Auswahl), Alt+Klick nimmt es heraus |
 | **Objekt −** | Klick nimmt das Objekt heraus, Alt+Klick fügt hinzu |
-| **Verschieben** | Ziehen verschiebt das Bild (mit jedem Werkzeug: Leertaste halten oder mittlere Maustaste) |
+| **Verschieben** | Ziehen verschiebt das Bild (mit jedem Werkzeug: Leertaste halten – auch mit Fokus auf dem Pinselregler – oder mittlere Maustaste) |
 | **Behalten** / **Wegnehmen** | Pinsel: übermalte Bereiche werden ausgewählt / entfernt |
 | **Kante** | Pinsel über feinen Kanten (Haare, Fell): dort stärkere Kantenverfeinerung |
 
@@ -81,7 +82,7 @@ Nach dem Freistellen: Knopf „Auswahl bearbeiten“ (nur wenn das Ergebnis frei
 
 ## Hinweise (`src/scripts/notice.ts`, aus RINDR)
 
-Karten oben mittig im Panel-Stil, gleiche `id` ersetzt die Karte. Verwendet: kein WebGPU (`backend`), Modelle fehlen (`models`), kein Bild / nicht lesbar (`open`), Format-Rückfall (`format`), kleinere Kacheln (`tile`), Fehler (`error`; mit `?debug` die technische Meldung dazu).
+Karten oben mittig im Panel-Stil (auf mittleren Fenstern nach rechts gerückt, nie über dem Panel), gleiche `id` ersetzt die Karte. `closeNotice(id)` schließt, was nicht mehr gilt: neues Bild, neuer Lauf, Moduswechsel. Der Schärfen-Vorschlag kommt höchstens einmal je Bild und nie im Modus Vektorisieren (dort erst nach dem Zurückschalten). Verwendet: kein WebGPU (`backend`), Modelle fehlen (`models`), kein Bild / nicht lesbar (`open`), Format-Rückfall (`format`), kleinere Kacheln (`tile`), Fehler (`error`; mit `?debug` die technische Meldung dazu).
 
 ## „Über“ (`src/scripts/about.ts`)
 

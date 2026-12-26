@@ -19,7 +19,7 @@ Seite → Worker: `init { ortBase, debug, forceCpu, forceFp32, verbose }`, `run 
 Worker → Seite: `ready { backend, precision, adapter }` (auch erneut, wenn WebGPU ausfällt), `progress { phase: download | prepare | cutout | tiles | alpha | encode }`, `notice { code: 'tile-reduced', tileSize }`, `done { blob, width, height, mime, alpha, ms }`, `error { code, message }`.
 Fehlercodes → Texte `notice.error.<code>` (download, model, gpu-memory, too-large, encode, cancelled, unknown). Der Worker übersetzt nichts.
 
-Aufträge laufen nacheinander (Promise-Kette im Worker). Abbrechen wirkt zwischen zwei Kacheln (die laufende endet noch).
+Aufträge laufen nacheinander (Promise-Kette im Worker). Abbrechen wirkt zwischen zwei Kacheln (die laufende endet noch), ein Modell-Download bricht sofort ab (`AbortSignal` für `loadModel`). Fallstrick (26.12.2026): Im CPU-Betrieb wartet die Runtime nur in Microtasks – der Worker sah „cancel“ erst nach der letzten Kachel, Abbrechen wirkte also gar nicht. Deshalb gibt `stopIfCancelled()` vor jeder Prüfung einmal an die Ereignisschleife ab (`MessageChannel`, ≈ 0,01 ms; kein `setTimeout`, das wird auf 4 ms je Kachel gebremst). Neue Prüfstellen immer darüber, nie direkt `cancelled.has()`.
 
 ## Backend
 

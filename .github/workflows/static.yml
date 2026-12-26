@@ -28,19 +28,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0   # full history: the app version counts the commits (astro.config.mjs)
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
       - name: Setup Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Install dependencies
         run: npm ci
@@ -69,7 +69,7 @@ jobs:
       # --- only for a new state: convert once from the published checkpoints and keep the result as a release ---
       - name: Cache model checkpoints
         if: steps.fetch.outputs.found != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/weights
           key: weights-${{ hashFiles('scripts/models.json') }}
@@ -108,7 +108,7 @@ jobs:
 
       # dist/ is the document root of the site
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
 
